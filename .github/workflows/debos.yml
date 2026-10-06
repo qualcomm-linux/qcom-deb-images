@@ -94,7 +94,7 @@ jobs:
     # a standalone runner is created for each job
     runs-on: [self-hosted, qcom-u2404, arm64-metal]
     container:
-      image: public.ecr.aws/debian/debian:trixie
+      image: public.ecr.aws/debian/debian:${{ inputs.suite }}
       volumes:
         - /efsx/qli/qcom-deb-images:/efs
       options: --privileged
