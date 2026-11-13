@@ -90,7 +90,9 @@ jobs:
       contents: read # actions/checkout
     outputs:
       url: ${{ steps.upload_artifacts_s3.outputs.url }}
-    runs-on: [self-hosted, qcom-u2404, arm64]
+    # arm64-metal runners are AWS a1.metal instances (16 vCPUs; 32GiB Memory);
+    # a standalone runner is created for each job
+    runs-on: [self-hosted, qcom-u2404, arm64-metal]
     container:
       image: public.ecr.aws/debian/debian:trixie
       volumes:
