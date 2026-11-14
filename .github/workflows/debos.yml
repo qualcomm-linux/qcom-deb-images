@@ -171,8 +171,9 @@ jobs:
           # Explicitly select the KVM fakemachine backend so that the job
           # fails if /dev/kvm is unavailable, rather than silently falling
           # back to another backend or running without a fakemachine.
+          # Make all available CPUs accessible to the fakemachine.
           # The Makefile reads FAKEMACHINE_OPTS from the environment.
-          echo "FAKEMACHINE_OPTS=--fakemachine-backend kvm" >>"$GITHUB_ENV"
+          echo "FAKEMACHINE_OPTS=--fakemachine-backend kvm --cpus $(nproc)" >>"$GITHUB_ENV"
 
       - name: Build rootfs with debos
         run: |
