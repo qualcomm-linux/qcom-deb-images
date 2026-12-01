@@ -560,6 +560,27 @@ actions:
     "dtb" "qcom/qrb2210-arduino-imola.dtb"
 )}}
 
+{{- /*
+  All downloads are fetched into the same directory before any board is
+  processed, so two downloads which share a name or file name but differ in
+  URL or checksum, e.g. boot binaries of different releases, would overwrite
+  each other. Fail early rather than flash the wrong firmware.
+*/}}
+{{- $seen := dict }}
+{{- range $board := $boards }}
+{{- range $download := (list $board.boot_binaries_download $board.cdt_download) }}
+{{- if $download }}
+{{- range $key := (list $download.name $download.filename) }}
+{{- $id := printf "%s %s" $download.url (lower $download.sha256sum) }}
+{{- if and (hasKey $seen $key) (ne (get $seen $key) $id) }}
+{{- fail (printf "board %s: download %q collides with another download of a different file" $board.name $key) }}
+{{- end }}
+{{- $_ := set $seen $key $id }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+
 {{- range $board := $boards }}
   - action: download
     description: Download of {{ $board.boot_binaries_download.description }}
