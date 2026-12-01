@@ -20,6 +20,7 @@ jobs:
     name: Resolve the build to test
     runs-on: ubuntu-latest
     permissions:
+      actions: read # find the latest nightly runs and their jobs
       contents: read # actions/checkout
     outputs:
       test_matrix: ${{ steps.resolve.outputs.test_matrix }}
@@ -33,66 +34,10 @@ jobs:
       - name: Resolve the builds to test
         id: resolve
         env:
-          PINNED_BUILD_FILE: .github/ci-testing-build-url
           SUITES: '["trixie","forky"]'
-        run: |
-          set -euo pipefail
-          ENTRIES='[]'
-          if [ -f "${PINNED_BUILD_FILE}" ]; then
-              while read -r KERNEL URL PIN_SUITES VARIANT _; do
-                  [ -n "${KERNEL}" ] || continue
-                  if [ -z "${URL}" ]; then
-                      echo "::error::${PINNED_BUILD_FILE}: ${KERNEL} has no URL"
-                      exit 1
-                  fi
-                  case "${URL}" in
-                      https://*) ;;
-                      *)
-                          echo "::error::${PINNED_BUILD_FILE}: ${KERNEL} must name an https:// URL, got '${URL}'"
-                          exit 1
-                          ;;
-                  esac
-                  if ! yq -e ".\"${KERNEL}\"" .github/lava-boards.yml >/dev/null 2>&1; then
-                      echo "::error::${PINNED_BUILD_FILE}: ${KERNEL} is not a kernel in .github/lava-boards.yml"
-                      exit 1
-                  fi
-                  # the suites the build has images for, every suite unless
-                  # the line names some: not every daily workflow builds both
-                  ENTRY_SUITES="${SUITES}"
-                  if [ -n "${PIN_SUITES}" ]; then
-                      ENTRY_SUITES=$(printf '%s' "${PIN_SUITES}" | jq -Rc 'split(",")')
-                      if ! echo "${ENTRY_SUITES}" | jq -e --argjson known "${SUITES}" \
-                          'length > 0 and all(.[]; IN($known[]))' >/dev/null; then
-                          echo "::error::${PINNED_BUILD_FILE}: ${KERNEL} names unknown suites '${PIN_SUITES}', expected some of $(echo "${SUITES}" | jq -r 'join(",")')"
-                          exit 1
-                      fi
-                  fi
-                  ENTRIES=$(echo "${ENTRIES}" | jq -c --arg k "${KERNEL}" --arg u "${URL}" \
-                      --argjson s "${ENTRY_SUITES}" --arg v "${VARIANT}" '. + [$ARGS.named]')
-              done < <(sed 's/#.*//' "${PINNED_BUILD_FILE}")
-          fi
-
-          if [ "$(echo "${ENTRIES}" | jq 'length')" -eq 0 ]; then
-              # nothing pinned: build qcom-next and test what was just built,
-              # which is what this workflow does on main
-              echo "no build pinned in ${PINNED_BUILD_FILE}, building the images"
-              ENTRIES='[{"k":"qcom-next","u":""}]'
-              echo "rebuild=true" >> "$GITHUB_OUTPUT"
-          else
-              echo "::notice::testing $(echo "${ENTRIES}" | jq -r '[.[].k] | join(", ")') against pinned builds, not rebuilding"
-              echo "rebuild=false" >> "$GITHUB_OUTPUT"
-          fi
-
-          # one leg per kernel and suite; an entry with no suites of its own
-          # (the unpinned build) gets them all, and no variant is console.
-          # build is the <run id>-<attempt> the URL ends in, to name the leg
-          # by rather than the whole URL
-          MATRIX=$(echo "${ENTRIES}" | jq -c --argjson suites "${SUITES}" \
-              '{include: [.[] as $e | ($e.s // $suites)[] as $s |
-                  {kernel: $e.k, url: $e.u, suite: $s, variant: ($e.v // ""),
-                   build: ($e.u | rtrimstr("/") | split("/") | last // "")}]}')
-          echo "${MATRIX}" | jq
-          echo "test_matrix=${MATRIX}" >> "$GITHUB_OUTPUT"
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: .github/scripts/ci-testing-resolve-builds.sh
 
   build:
     needs: build-url

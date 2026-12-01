@@ -1,13 +1,17 @@
 # TEMPORARY, together with the ci-testing entry in build-on-push.yml.
 #
-# One "<kernel> <url> [<suites>] [<variant>]" per line. Each named kernel is
-# tested against the build at that URL and nothing is rebuilt. The kernel has to
-# be one of the keys of .github/lava-boards.yml, which is what decides the
-# boards:
+# One "<kernel> <url|latest> [<suites>] [<variant>]" per line. Each named
+# kernel is tested against the build at that URL and nothing is rebuilt. The
+# kernel has to be one of the keys of .github/lava-boards.yml, which is what
+# decides the boards. <url> is the keyword latest to take the newest scheduled build of the
+# kernel's daily workflow on main whose build jobs all succeeded, which the
+# resolver looks up itself; the job summary lists the builds it picked.
 #
 #   qcom-next   https://qli-prod-artifacts.qualcomm.com/qcom-prd-gh-artifacts/qualcomm-linux/qcom-deb-images/35226840721-1/
 #   linux-next  https://qli-prod-artifacts.qualcomm.com/qcom-prd-gh-artifacts/qualcomm-linux/qcom-deb-images/35100000000-1/
 #   qcom-7.3    https://qli-prod-artifacts.qualcomm.com/qcom-prd-gh-artifacts/qualcomm-linux/qcom-deb-images/35300000000-1/ trixie xfce
+#   arduino     latest
+#   qcom-laptops latest forky gnome
 #
 # <suites> is a comma-separated list of the suites to test, trixie and forky
 # when left out; name it for a build that has images for only some of them.
@@ -17,19 +21,17 @@
 # Leave it with no entry and the qcom-next images are built and tested as they
 # are on main.
 #
-# The builds below are the latest of each daily workflow whose debos jobs all
-# succeeded, as of 2026-12-01: last night's, all built from main at b5955257.
-# Several of those runs are still red: it is their LAVA half that failed, not
-# the images these URLs point at. qcom-7.3 and qcom-laptops are tested on the
-# one suite and variant their daily workflows test. qcom-next is the nightly
-# Build workflow, which has the iq-x7181-evk spinor dtb partitions mapped.
-qcom-next   https://qli-prod-artifacts.qualcomm.com/qcom-prd-gh-artifacts/qualcomm-linux/qcom-deb-images/46513635068-1/
-arduino     https://qli-prod-artifacts.qualcomm.com/qcom-prd-gh-artifacts/qualcomm-linux/qcom-deb-images/46552085395-1/
-linux-next  https://qli-prod-artifacts.qualcomm.com/qcom-prd-gh-artifacts/qualcomm-linux/qcom-deb-images/46580602031-1/
-debian      https://qli-prod-artifacts.qualcomm.com/qcom-prd-gh-artifacts/qualcomm-linux/qcom-deb-images/46596426982-1/
-mainline    https://qli-prod-artifacts.qualcomm.com/qcom-prd-gh-artifacts/qualcomm-linux/qcom-deb-images/46613447709-1/
-qcom-7.3    https://qli-prod-artifacts.qualcomm.com/qcom-prd-gh-artifacts/qualcomm-linux/qcom-deb-images/46532725831-1/ trixie xfce
-qcom-laptops https://qli-prod-artifacts.qualcomm.com/qcom-prd-gh-artifacts/qualcomm-linux/qcom-deb-images/46566155061-1/ forky gnome
+# Several of the nightly runs are usually red: it is their LAVA half that fails,
+# not the images they built. qcom-7.3 and qcom-laptops are tested on the one
+# suite and variant their daily workflows test. To test an older build, e.g. to
+# bisect, replace latest with its URL.
+qcom-next   latest
+arduino     latest
+linux-next  latest
+debian      latest
+mainline    latest
+qcom-7.3    latest trixie xfce
+qcom-laptops latest forky gnome
 #
 # A URL is the artifact prefix of a previous run, which holds the images of
 # every suite. Take it from the "Downloads URL" line of that run's debos job, or
