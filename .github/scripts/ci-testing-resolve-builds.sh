@@ -43,17 +43,20 @@ gh_api() {
     return 1
 }
 
-# print "<run id>-<attempt> <run url> <created at> <head sha>" of the
-# newest scheduled run of a kernel's daily workflow on main whose
-# build jobs (the kernel deb and the images) all succeeded; the
+# print "<run id>-<attempt> <run url> <created at> <head sha> <event>" of
+# the newest scheduled or manual run of a kernel's daily workflow on main
+# whose build jobs (the kernel deb and the images) all succeeded; the
 # LAVA half of the run may well be red, the images are still good.
 # Returns 1 when none of the recent runs qualifies, 2 when the API
 # fails, so a flaky call never silently falls back to an older build
 latest_build() {
-    local workflow="$1" runs run url created sha jobs attempt
-    runs=$(gh_api "repos/${REPO}/actions/workflows/${workflow}/runs?branch=main&event=schedule&per_page=10" \
-        --jq '.workflow_runs[] | [.id, .html_url, .created_at, .head_sha] | @tsv') || return 2
-    while IFS=$'\t' read -r run url created sha; do
+    local workflow="$1" runs run url created sha event jobs attempt
+    # the API filters on one event only, so filter in jq: a manual run
+    # builds what the nightly does, as none of the workflows take inputs
+    runs=$(gh_api "repos/${REPO}/actions/workflows/${workflow}/runs?branch=main&per_page=20" \
+        --jq '.workflow_runs[] | select(.event == "schedule" or .event == "workflow_dispatch")
+            | [.id, .html_url, .created_at, .head_sha, .event] | @tsv') || return 2
+    while IFS=$'\t' read -r run url created sha event; do
         # small pages: the default of 30 jobs fails with 502 less often
         # than 100, whose steps make for a slow response
         jobs=$(gh_api "repos/${REPO}/actions/runs/${run}/jobs" --paginate \
@@ -63,7 +66,7 @@ latest_build() {
             'if length > 0 and all(.[]; .conclusion == "success")
              then (map(.run_attempt) | max) else empty end')
         if [[ "${attempt}" =~ ^[0-9]+$ ]]; then
-            printf '%s-%s\t%s\t%s\t%s\n' "${run}" "${attempt}" "${url}" "${created}" "${sha}"
+            printf '%s-%s\t%s\t%s\t%s\t%s\n' "${run}" "${attempt}" "${url}" "${created}" "${sha}" "${event}"
             return 0
         fi
     done <<< "${runs}"
@@ -104,7 +107,7 @@ if [ -f "${PINNED_BUILD_FILE}" ]; then
             case "${RC}" in
                 0) ;;
                 1)
-                    echo "::error::${PINNED_BUILD_FILE}: none of the last 10 scheduled runs of ${WORKFLOW} on main built its images, name a URL"
+                    echo "::error::${PINNED_BUILD_FILE}: none of the last 20 runs of ${WORKFLOW} on main built its images, name a URL"
                     exit 1
                     ;;
                 *)
@@ -112,9 +115,10 @@ if [ -f "${PINNED_BUILD_FILE}" ]; then
                     exit 1
                     ;;
             esac
-            IFS=$'\t' read -r BUILD RUN_URL CREATED SHA <<< "${LATEST}"
+            IFS=$'\t' read -r BUILD RUN_URL CREATED SHA EVENT <<< "${LATEST}"
             URL="${ARTIFACTS_URL}/${REPO}/${BUILD}/"
             RUN_INFO="[${BUILD%-*}](${RUN_URL}), ${CREATED%%T*}, ${SHA:0:8}"
+            [ "${EVENT}" = workflow_dispatch ] && RUN_INFO+=", manual"
             SOURCE=latest
         else
             case "${URL}" in

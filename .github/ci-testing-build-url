@@ -3,9 +3,10 @@
 # One "<kernel> <url|latest> [<suites>] [<variant>]" per line. Each named
 # kernel is tested against the build at that URL and nothing is rebuilt. The
 # kernel has to be one of the keys of .github/lava-boards.yml, which is what
-# decides the boards. <url> is the keyword latest to take the newest scheduled build of the
-# kernel's daily workflow on main whose build jobs all succeeded, which the
-# resolver looks up itself; the job summary lists the builds it picked.
+# decides the boards. <url> is the keyword latest to take the newest build of
+# the kernel's daily workflow on main, scheduled or started by hand, whose
+# build jobs all succeeded, which the resolver looks up itself; the job
+# summary lists the builds it picked.
 #
 #   qcom-next   https://qli-prod-artifacts.qualcomm.com/qcom-prd-gh-artifacts/qualcomm-linux/qcom-deb-images/35226840721-1/
 #   linux-next  https://qli-prod-artifacts.qualcomm.com/qcom-prd-gh-artifacts/qualcomm-linux/qcom-deb-images/35100000000-1/
