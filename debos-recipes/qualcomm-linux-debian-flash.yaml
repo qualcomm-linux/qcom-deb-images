@@ -370,6 +370,33 @@ actions:
     "cdt_filename" "cdt_adp_air_sa6155p.bin"
     "dtb" "qcom/qcs615-ride.dtb"
 )}}
+{{- /*
+    Talos Lyra EVK (IQ-615 Lyra EVK) shares the QCS615 boot binaries with
+    QCS615 Ride and the qcom-ptool iq-615-evk platform with the IQ-615 EVK;
+    the board boots from eMMC or UFS depending on its DIP switches. It has its
+    own CDT, whose archive ships the same .bin for both storages.
+*/}}
+{{- $boards = append $boards (dict
+    "name" "talos-lyra-evk"
+    "soc_id" "qcs615"
+    "ptool_platforms" (list "iq-615-evk-emmc/emmc" "iq-615-evk/ufs")
+    "boot_binaries_download" (dict
+        "description" "QCS615 boot binaries"
+        "url" "https://softwarecenter.qualcomm.com/nexus/generic/product/chip/tech-package/QCS615_bootbinaries.1.0/qcs615_bootbinaries.1.0-test-device-public/00135/QCS615_bootbinaries.zip"
+        "name" "qcs615_boot-binaries"
+        "filename" "qcs615_boot-binaries.zip"
+        "sha256sum" "8dcdbbedaf3ec0fc26cf438222e06d141c8c9a17ba87bbf7f888341145d9c8ef"
+    )
+    "cdt_download" (dict
+        "description" "Talos Lyra EVK CDT"
+        "url" "https://artifacts.codelinaro.org/artifactory/codelinaro-le/Qualcomm_Linux/QCS615/cdt/IQ-615-LYRA-EVK_V2.zip"
+        "name" "talos-lyra-evk_cdt"
+        "filename" "talos-lyra-evk_cdt.zip"
+        "sha256sum" "c6ac093dbb5ad52bd159fe5e81aef9c0825489d8d3992f65d329acc7de0f1e6e"
+    )
+    "cdt_filename" "cdt_sm615_lyra_evk.bin"
+    "dtb" "qcom/talos-lyra-evk.dtb"
+)}}
 {{- end }}
 {{- if eq $build_qcm6490 "true" }}
 {{- $boards = append $boards (dict
