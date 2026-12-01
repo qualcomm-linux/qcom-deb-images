@@ -41,7 +41,8 @@ jobs:
 
   build:
     needs: build-url
-    if: needs.build-url.outputs.rebuild == 'true'
+    # DRY RUN: only resolve the builds, see the build-url job summary
+    if: false
     strategy:
       fail-fast: false
       matrix:
@@ -76,9 +77,8 @@ jobs:
     needs: [build-url, build]
     # the build job is skipped when a build is pinned, which "always()" is
     # needed to see; a build that actually failed must still stop the tests
-    if: >-
-      always() && needs.build-url.result == 'success' &&
-      (needs.build.result == 'success' || needs.build.result == 'skipped')
+    # DRY RUN: submit no LAVA jobs
+    if: false
     permissions:
       checks: write
       contents: read
