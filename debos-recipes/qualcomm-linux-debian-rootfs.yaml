@@ -237,6 +237,7 @@ actions:
       "src:linux-signed-arm64:any"
       "src:linux:any"
       "src:mesa:any"
+      "src:ocl-icd:any"
       "src:pipewire:any"
       "src:qbootctl:any"
       "src:rmtfs:any"
