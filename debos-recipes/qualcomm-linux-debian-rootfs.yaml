@@ -233,16 +233,18 @@ actions:
       "src:firmware-nonfree:any"
       "src:greetd:any"
       "src:hexagon-dsp-binaries:any"
-      "src:linux:any"
       "src:linux-base:any"
       "src:linux-signed-arm64:any"
+      "src:linux:any"
       "src:mesa:any"
+      "src:ocl-icd:any"
+      "src:pipewire:any"
       "src:qbootctl:any"
       "src:rmtfs:any"
       "src:thermald:any"
       "src:u-boot-efi-dtb:any"
       "src:wireplumber:any"
-      "src:pipewire:any" }}
+}}
 
   - action: run
     description: Add Debian {{ $suite }}-backports APT configuration
