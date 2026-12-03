@@ -26,6 +26,9 @@ ifeq ($(USE_CONTAINER),auto)
 	else
 		# Local development: enable container if debos not installed
 		USE_CONTAINER := $(shell command -v debos >/dev/null 2>&1 && echo no || echo yes)
+		ifeq ($(USE_CONTAINER),yes)
+$(info debos not found on host system, fallback to docker)
+		endif
 	endif
 endif
 
