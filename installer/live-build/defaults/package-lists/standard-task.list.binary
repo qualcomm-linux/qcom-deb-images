@@ -2,4 +2,11 @@
 # standard) for the ISO's pool, so pkgsel installs all of it offline (see
 # installer-pool.list.binary). A separate list, to keep the "!" line
 # apart from the package names.
-! grep-aptavail -n -s Package -F Priority -X standard
+#
+# On trixie the chroot has backports enabled (lb config --backports true),
+# so only list packages with a standard version outside backports:
+# packages only in backports (e.g. openssh-common) would otherwise be
+# pulled in from there and may break their stable counterparts.
+# ?narrow() matches all terms against the same version; apt still
+# downloads the candidate version, so pinned packages come from backports.
+! apt list -qq '?narrow(?priority(standard), ?not(?archive(-backports$)))' 2>/dev/null | cut -d/ -f1
