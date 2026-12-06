@@ -545,19 +545,25 @@ actions:
 
   # NB: Recommends pull in way too many packages, and we don't need to follow
   # Recommends reaching outside of this Priority level
+  # NB: ?narrow() matches all terms against the same version, so packages are
+  # only selected if a matching version exists outside backports; packages only
+  # available from backports (e.g. openssh-common) aren't pulled in. This only
+  # filters which packages are selected: apt still installs the candidate
+  # version, so packages pinned to backports above are installed from there
   - action: apt
     description: Install packages of priority "important" (only from Debian)
     recommends: false
     packages:
-      - ?origin(Debian) ?priority(important)
+      - ?narrow(?origin(Debian), ?priority(important), ?not(?archive(-backports$)))
 
   # NB: Recommends pull in way too many packages, and we don't need to follow
   # Recommends reaching outside of this Priority level
+  # NB: see above for why backports are excluded and how pins still apply
   - action: apt
     description: Install packages of priority "standard" (only from Debian)
     recommends: false
     packages:
-      - ?origin(Debian) ?priority(standard)
+      - ?narrow(?origin(Debian), ?priority(standard), ?not(?archive(-backports$)))
 
   # TODO remove Priority: standard packages from this list?
   - action: apt
