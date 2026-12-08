@@ -66,6 +66,7 @@ their own vulnerability data source in place of the Debian Security Tracker.
 | [OpenVEX](https://github.com/openvex/spec) | Our exploitability assessments, one document per Debian source package. Read as is by Grype, `vexctl`, etc. | `vex/` in `security-tracker` |
 | [OSV](https://ossf.github.io/osv-schema/) | Our advisories for vulnerabilities the Debian Security Tracker does not know about, such as those in QLI overlay packages, one record per vulnerability. | `advisories/` in `security-tracker` |
 | `vex-check.py` | Validates the OpenVEX documents and OSV advisories against the pinned upstream schemas and our rules, and checks coverage of an image SBOM. | `scripts/` in `security-tracker` |
+| `fetch-sources.py` | Fetches the source packages of an image SBOM at the versions in the image and unpacks them with their Debian patches applied, to check a fix in the code. | `scripts/` in `security-tracker` |
 | `grype-db-add-advisories.py` | Adds the OSV advisories and the kernel CVEs to the Grype vulnerability database of the scan, as provider `qli`. | `scripts/compliance/` on `main` |
 | `kernel-cves.py`, `kernel-compiled-sources.py` | Assess non-Debian kernels of an image against the kernel CNA's CVE records: the CVEs affecting its upstream version, those whose fix changes no file compiled into it (from the debug info of its `-dbg` package) and those fixed in an upstream release. | `scripts/compliance/` on `main` |
 | Provenance tool **(planned)** | Maps a binary package version to its packaging tag, upstream release and cherry-picked commits. See [qli-ci#107](https://github.com/qualcomm-linux/qli-ci/issues/107). | `qli-ci` |
@@ -255,6 +256,24 @@ The tool knows nothing about internal tracking, and vulnerability tracking does
 not depend on it: it only helps to verify which fixes a delivered package
 contains. Fixes that go into Debian directly are noticed when the package shows
 up in an image build.
+
+Meanwhile, `scripts/fetch-sources.py` lets you check a fix in the code itself,
+for Debian's packages as well as ours. It fetches the source package of every
+package in an image SBOM at the version in the image, from the APT archives the
+image used, or from snapshot.debian.org once Debian has moved on, and unpacks
+them with their Debian patches applied (needs `python3-apt`, `python3-debian`,
+`python3-spdx-tools`, `python3-packageurl`, `dpkg-dev` and `quilt`):
+
+```sh
+scripts/fetch-sources.py --sbom rootfs-sbom.spdx.json.gz \
+    --apt-origins rootfs-sbom.syft-apt-origins.json.gz
+```
+
+`out/tree/` then holds one directory per source package, and `out/sources.json`
+lists where each came from and how many patches it has. For `forky-minimal`,
+that is 160 source packages, 1.6 GB of downloads and a 7.6 GB tree. Source
+packages that patch their source in `debian/rules` instead, such as `gcc-16`,
+are reported as incomplete.
 
 ## Using the data downstream
 
