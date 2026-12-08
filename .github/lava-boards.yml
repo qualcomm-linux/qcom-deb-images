@@ -35,6 +35,7 @@ qcom-next:
     - qcs615-ride
     - qcs6490-rb3gen2
     - qrb2210-rb1
+    - talos-lyra-evk
 
 qcom-7.3:
   # the nightly qcom-7.3 build tests one board; see linux-qcom-7.3.yml
@@ -81,6 +82,10 @@ debian:
   # qcom/shikra-iqs-evk.dtb nor the shikraiqs multidtb FIT, so the flash
   # recipe skips the board and flash-emmc.tar.gz carries no
   # flash_shikra-iqs-evk_emmc directory for qdl to flash from.
+  #
+  # talos-lyra-evk is left out for the same reason: the stock Debian kernel
+  # does not ship qcom/talos-lyra-evk.dtb, so flash-ufs.tar.gz carries no
+  # flash_talos-lyra-evk_ufs directory.
   boot:
     - lemans-evk
     - qcs615-ride
