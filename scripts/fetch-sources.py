@@ -25,6 +25,8 @@ Output layout:
   OUTDIR/logs/       dpkg-source and quilt output per source package
   OUTDIR/sources.json  what was fetched from where, and any failures
 
+Re-runs keep the source packages sources.json lists as unpacked.
+
 Nothing from the downloaded sources is executed: patches are applied by
 dpkg-source (format 3.0 (quilt)) or quilt (other formats with a series),
 never by running debian/rules. Source packages that leave patching to
@@ -401,19 +403,33 @@ def main():
     downloads = os.path.join(out, "downloads")
     for d in ("downloads", "tree", "logs"):
         os.makedirs(os.path.join(out, d), exist_ok=True)
+    try:
+        previous = {(e["source"], e["version"]): e
+                    for e in load_json(os.path.join(out, "sources.json"))
+                    ["sources"] if e.get("status") == "ok"}
+    except FileNotFoundError:
+        previous = {}
 
-    entries = [{"source": source, "version": version,
-                "binaries": sorted(binaries),
-                "archives": archives.get((source, version), [])}
-               for (source, version), binaries in sorted(sources.items())]
-    log(f"{len(entries)} source packages")
+    entries, pending = [], []
+    for (source, version), binaries in sorted(sources.items()):
+        entry = previous.get((source, version))
+        if entry and os.path.isdir(
+                os.path.join(out, "tree", entry["directory"])):
+            entries.append(entry)
+            continue
+        entry = {"source": source, "version": version,
+                 "binaries": sorted(binaries),
+                 "archives": archives.get((source, version), [])}
+        entries.append(entry)
+        pending.append(entry)
+    log(f"{len(entries)} source packages, {len(pending)} to fetch")
 
     apt = Apt(os.path.join(out, "apt"), origins)
-    if not args.skip_update:
+    if pending and not args.skip_update:
         apt.update()
-    records = apt.source_records({e["source"] for e in entries})
+    records = apt.source_records({e["source"] for e in pending})
     from_apt = []
-    for entry in entries:
+    for entry in pending:
         found = records.get(entry["source"], {}).get(entry["version"])
         if found:
             entry["site"], files = found
@@ -427,7 +443,7 @@ def main():
         else:
             fetched(entry, "apt", files)
 
-    for entry in entries:
+    for entry in pending:
         if entry.get("method"):
             continue
         # apt-origins gives every archive a vendor. A version in none is
@@ -451,7 +467,7 @@ def main():
             entry.update(status="failed", error=str(e) or "no .dsc")
 
     # Largest first, so the kernel doesn't start last and run alone.
-    todo = sorted((e for e in entries if e.get("method")),
+    todo = sorted((e for e in pending if e.get("method")),
                   key=lambda e: -e["size"])
     log(f"unpacking {len(todo)} source packages")
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
