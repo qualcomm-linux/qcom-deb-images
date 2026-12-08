@@ -25,6 +25,8 @@ jobs:
         run: |
           sudo apt update
           sudo apt -y install ca-certificates curl make distro-info-data python3-debian python3-jsonschema python3-pytest flake8 pylint
+          # for fetch-sources.py and its tests
+          sudo apt -y install apt-utils dpkg-dev quilt python3-apt python3-packageurl python3-spdx-tools
 
       - name: Check Python tooling
         run: |
