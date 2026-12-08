@@ -119,6 +119,7 @@ apt -y install
     mmdebstrap \
     mtools \
     python3-defusedxml \
+    python3-jsonschema \
     python3-pexpect \
     python3-pytest \
     qemu-efi-aarch64 \
