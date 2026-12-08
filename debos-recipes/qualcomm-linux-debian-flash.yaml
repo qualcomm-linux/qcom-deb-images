@@ -23,10 +23,10 @@ actions:
 
   - action: download
     description: Download qcom-dtb-metadata (DTB image build scripts and ITS/metadata files)
-    url: https://github.com/qualcomm-linux/qcom-dtb-metadata/archive/9ff2b92483e8af092ace6e5c78e4b33859f4327e.tar.gz
+    url: https://github.com/qualcomm-linux/qcom-dtb-metadata/archive/5e80b018f1a8c143c0dc41db1418d8cb464ebd53.tar.gz
     name: qcom-dtb-metadata
     filename: qcom-dtb-metadata.tar.gz
-    sha256sum: f8578aea5d0d4232f3325d5753e3a5a6612a3484320d8b30e3661f71f3de10e9
+    sha256sum: 64795f0ea80c0221483d4db5be8e189d91445b91c25e00b000bed78d2dca8bdc
     unpack: true
 
 # soc_id identifies the SoC/SKU each board is built on, using the same
