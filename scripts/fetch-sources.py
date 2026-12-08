@@ -3,17 +3,22 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Fetch and unpack the Debian sources of everything listed in an SBOM.
 
-Reads a syft SPDX JSON SBOM (optionally gzipped) and the matching
-rootfs-sbom.syft-apt-origins.json, then fetches the source package
+Reads a syft SPDX JSON SBOM (optionally gzipped) and, if there is one, the
+matching rootfs-sbom.syft-apt-origins.json, then fetches the source package
 for each binary package at the exact version recorded in the SBOM, and
 unpacks it with all Debian patches applied into one combined source tree.
 
 The apt repositories come from the apt-origins file: each repository the
 image had enabled is set up as deb-src in a private apt configuration under
 the output directory, so neither the host's apt setup nor root access is
-needed. Source packages still in the archive are looked up and downloaded
-through python3-apt, which checks every file against the signed indices,
-just like "apt-get source". Debian sources that are no longer there are
+needed. Without apt-origins, the repositories are those the image recipes
+use: Debian, with -security and -backports, and the QLI overlay, for the
+given suites. A source version is the same in every suite listing it, so
+enabling more suites than the image used doesn't change what is fetched.
+
+Source packages still in the archive are looked up and downloaded through
+python3-apt, which checks every file against the signed indices, just like
+"apt-get source". Debian sources that are no longer there are
 fetched from snapshot.debian.org instead, and checked against its SHA-1
 hashes.
 
@@ -56,6 +61,23 @@ from spdx_tools.spdx.parser.jsonlikedict.json_like_dict_parser import (
     JsonLikeDictParser)
 
 SNAPSHOT = "https://snapshot.debian.org"
+
+# Without apt-origins: the archives of the image recipes, as in
+# debos-recipes/qualcomm-linux-debian-rootfs.yaml on main.
+DEFAULT_SUITES = ("trixie", "forky", "unstable")
+DEBIAN_KEYRING = "/usr/share/keyrings/debian-archive-keyring.gpg"
+QLI_URI = "https://deb.debusine.qualcomm.com/qualcomm/qli"
+QLI_KEY = """\
+-----BEGIN PGP PUBLIC KEY BLOCK-----
+
+mDMEag8p/xYJKwYBBAHaRw8BAQdAdB6JSNF1OXxnsTgp4VTUekW52BM7e6ZQVRsq
+QT5QDaS0JEFyY2hpdmUgc2lnbmluZyBrZXkgZm9yIHF1YWxjb21tL3FsaYiQBBMW
+CgA4FiEEOwuFfyf8aPE5SQakb8qSvoHfw8IFAmoPKf8CGwMFCwkIBwIGFQoJCAsC
+BBYCAwECHgECF4AACgkQb8qSvoHfw8Lz1gEA9XocADbvqUgZQc0LceThn7vMI98d
+kTJoiInuulQ6rEUBANo+GOKILH71VRnZ5jWtsu7IlVk7oUMlTtC0eE5tcBwB
+=bX6V
+-----END PGP PUBLIC KEY BLOCK-----
+"""
 USER_AGENT = "fetch-sources/1"
 
 # A file of a source package; hashes is an apt_pkg.HashStringList from the
@@ -97,6 +119,30 @@ def sbom_sources(path):
             sources[(source, version or purl.version)].add(
                 f"{purl.name}={purl.version}")
     return sources
+
+
+def default_origins(suites):
+    """apt-origins with the sources of the image recipes for suites."""
+    released = [s for s in suites if s not in ("unstable", "sid")]
+    suites_of = {
+        "http://deb.debian.org/debian":
+            list(suites) + [f"{s}-backports" for s in released],
+        "http://deb.debian.org/debian-security":
+            [f"{s}-security" for s in released],
+        # Like the recipes, which don't add QLI for unstable.
+        QLI_URI: released,
+    }
+    # The key inline, as a deb822 multi-line field.
+    qli_key = "".join(f"\n {line or '.'}" for line in QLI_KEY.splitlines())
+    sources = {}
+    for uri, uri_suites in suites_of.items():
+        if uri_suites:
+            sources[uri] = deb822.Deb822({
+                "Types": "deb", "URIs": uri, "Suites": " ".join(uri_suites),
+                "Components": "main contrib non-free non-free-firmware",
+                "Signed-By": qli_key if uri == QLI_URI else DEBIAN_KEYRING,
+            }).dump()
+    return {"packages": [], "sources": sources, "keyrings": {}}
 
 
 class Apt:
@@ -365,8 +411,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--sbom", required=True,
                         help="SPDX JSON SBOM, may be gzipped")
-    parser.add_argument("--apt-origins", required=True,
-                        help="syft-apt-origins JSON, may be gzipped")
+    parser.add_argument("--apt-origins",
+                        help="syft-apt-origins JSON, may be gzipped; "
+                        "without it, use the Debian and QLI archives")
+    parser.add_argument("--suite", action="append",
+                        help="without --apt-origins, a suite to enable, "
+                        "can be repeated (default: "
+                        f"{', '.join(DEFAULT_SUITES)})")
     parser.add_argument("-o", "--output", default="out",
                         help="output directory, created if needed "
                         "(default: out)")
@@ -381,7 +432,14 @@ def main():
     args = parser.parse_args()
 
     sources = sbom_sources(args.sbom)
-    origins = load_json(args.apt_origins)
+    if args.apt_origins and args.suite:
+        parser.error("--suite only applies without --apt-origins")
+    if args.apt_origins:
+        origins = load_json(args.apt_origins)
+    else:
+        origins = default_origins(args.suite or DEFAULT_SUITES)
+        log("no apt-origins, using the Debian and QLI archives for "
+            + ", ".join(args.suite or DEFAULT_SUITES))
     if args.source:
         sources = {k: v for k, v in sources.items() if k[0] in args.source}
     if not sources:
@@ -448,7 +506,8 @@ def main():
             continue
         # apt-origins gives every archive a vendor. A version in none is
         # most likely from the vendor of the other versions of its source,
-        # and a source apt-origins doesn't know may still be Debian's.
+        # and a source apt-origins doesn't know, or any without apt-origins,
+        # may still be Debian's.
         known = ({a["vendor"] for a in entry["archives"]}
                  or vendors.get(entry["source"], set()))
         if args.no_snapshot or (known and "Debian" not in known):
@@ -477,7 +536,8 @@ def main():
 
     with open(os.path.join(out, "sources.json"), "w") as f:
         json.dump({"sbom": os.path.abspath(args.sbom),
-                   "apt_origins": os.path.abspath(args.apt_origins),
+                   "apt_origins": args.apt_origins
+                   and os.path.abspath(args.apt_origins),
                    "sources": entries}, f, indent=1)
         f.write("\n")
 

@@ -275,6 +275,10 @@ that is 160 source packages, 1.6 GB of downloads and a 7.6 GB tree. Source
 packages that patch their source in `debian/rules` instead, such as `gcc-16`,
 are reported as incomplete.
 
+Without `--apt-origins`, e.g. for an SBOM of your own, it uses the Debian
+archives and the QLI overlay of the image recipes, for trixie, forky and
+unstable or the suites given with `--suite`.
+
 ## Using the data downstream
 
 To apply our advisories and assessments to an image of your own, generate the
