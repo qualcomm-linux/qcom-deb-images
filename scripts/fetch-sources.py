@@ -13,7 +13,9 @@ image had enabled is set up as deb-src in a private apt configuration under
 the output directory, so neither the host's apt setup nor root access is
 needed. Source packages still in the archive are looked up and downloaded
 through python3-apt, which checks every file against the signed indices,
-just like "apt-get source".
+just like "apt-get source". Debian sources that are no longer there are
+fetched from snapshot.debian.org instead, and checked against its SHA-1
+hashes.
 
 Output layout:
   OUTDIR/apt/        private apt configuration and indices; use it with
@@ -39,6 +41,10 @@ import os
 import shutil
 import subprocess
 import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
 
 import apt_pkg
 from debian import deb822
@@ -47,8 +53,11 @@ from spdx_tools.spdx.parser.error import SPDXParsingError
 from spdx_tools.spdx.parser.jsonlikedict.json_like_dict_parser import (
     JsonLikeDictParser)
 
-# A file of a source package, with its apt_pkg.HashStringList from the
-# archive.
+SNAPSHOT = "https://snapshot.debian.org"
+USER_AGENT = "fetch-sources/1"
+
+# A file of a source package; hashes is an apt_pkg.HashStringList from the
+# archive or, for snapshot.debian.org, an apt_pkg.HashString of its SHA-1.
 File = collections.namedtuple("File", "uri name hashes size")
 
 
@@ -212,13 +221,64 @@ Acquire::Retries "3";
             path = os.path.join(directory, f.name)
             if os.path.exists(path) and f.hashes.verify_file(path):
                 continue
-            items.append((f, apt_pkg.AcquireFile(
-                fetcher, f.uri, hash=f.hashes, size=f.size,
-                short_descr=f.name, descr=f.uri, destfile=path)))
+            # apt only takes hashes it deems strong enough, not SHA-1.
+            usable = getattr(f.hashes, "usable", False)
+            items.append((f, path, usable, apt_pkg.AcquireFile(
+                fetcher, f.uri, hash=f.hashes if usable else "",
+                size=f.size, short_descr=f.name, descr=f.uri,
+                destfile=path)))
         if items:
             fetcher.run()
-        return {f.name: item.error_text or "download failed"
-                for f, item in items if item.status != item.STAT_DONE}
+        errors = {}
+        for f, path, usable, item in items:
+            if item.status != item.STAT_DONE:
+                errors[f.name] = item.error_text or "download failed"
+            elif not usable and not f.hashes.verify_file(path):
+                os.unlink(path)
+                errors[f.name] = "hash mismatch"
+        return errors
+
+
+def http_get(url, retries=4):
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    for attempt in range(retries):
+        try:
+            with urllib.request.urlopen(request, timeout=120) as response:
+                return response.read()
+        except urllib.error.HTTPError as e:
+            if e.code == 404 or attempt == retries - 1:
+                raise
+        except (urllib.error.URLError, TimeoutError):
+            if attempt == retries - 1:
+                raise
+        time.sleep(5 * (attempt + 1))
+
+
+def snapshot_files(source, version):
+    """Find source=version on snapshot.debian.org; return its [File]."""
+    quoted = urllib.parse.quote(source, safe="")
+    try:
+        listing = json.loads(http_get(f"{SNAPSHOT}/mr/package/{quoted}/"))
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            raise LookupError("not on snapshot.debian.org") from None
+        raise LookupError(f"snapshot.debian.org: {e}") from None
+    if version not in (r["version"] for r in listing["result"]):
+        raise LookupError("version not on snapshot.debian.org")
+    files = json.loads(http_get(
+        f"{SNAPSHOT}/mr/package/{quoted}/"
+        f"{urllib.parse.quote(version, safe='')}/srcfiles?fileinfo=1"))
+    result = []
+    for entry in files["result"]:
+        sha1 = entry["hash"]
+        info = files["fileinfo"][sha1][0]
+        name = info["name"]
+        if os.path.basename(name) != name or name.startswith("."):
+            raise ValueError(f"unexpected file name {name!r}")
+        result.append(File(f"{SNAPSHOT}/file/{sha1}", name,
+                           apt_pkg.HashString("SHA1", sha1),
+                           info.get("size", 0)))
+    return result
 
 
 def describe(errors):
@@ -310,6 +370,8 @@ def main():
                         "(default: out)")
     parser.add_argument("-j", "--jobs", type=int, default=os.cpu_count(),
                         help="parallel unpacking jobs")
+    parser.add_argument("--no-snapshot", action="store_true",
+                        help="don't fall back to snapshot.debian.org")
     parser.add_argument("--skip-update", action="store_true",
                         help="reuse the apt indices of a previous run")
     parser.add_argument("source", nargs="*",
@@ -324,13 +386,16 @@ def main():
         sys.exit("error: no Debian packages selected from the SBOM")
 
     # Which archives each source came from, according to apt-origins; its
-    # binary packages often share them.
+    # binary packages often share them. And the vendors of each source, in
+    # any version.
     archives = collections.defaultdict(list)
+    vendors = collections.defaultdict(set)
     for pkg in origins.get("packages", []):
         key = (pkg["source"], pkg["source_version"])
         for archive in pkg.get("archives", []):
             if archive not in archives[key]:
                 archives[key].append(archive)
+            vendors[pkg["source"]].add(archive["vendor"])
 
     out = os.path.abspath(args.output)
     downloads = os.path.join(out, "downloads")
@@ -363,9 +428,27 @@ def main():
             fetched(entry, "apt", files)
 
     for entry in entries:
-        if not entry.get("method"):
+        if entry.get("method"):
+            continue
+        # apt-origins gives every archive a vendor. A version in none is
+        # most likely from the vendor of the other versions of its source,
+        # and a source apt-origins doesn't know may still be Debian's.
+        known = ({a["vendor"] for a in entry["archives"]}
+                 or vendors.get(entry["source"], set()))
+        if args.no_snapshot or (known and "Debian" not in known):
             entry.update(status="failed",
                          error=entry.get("apt_error", "not in the archive"))
+            continue
+        log(f"fetching {entry['source']} {entry['version']} from "
+            "snapshot.debian.org")
+        try:
+            files = snapshot_files(entry["source"], entry["version"])
+            failed = apt.fetch(files, downloads)
+            if failed:
+                raise ValueError(describe(failed))
+            fetched(entry, "snapshot.debian.org", files)
+        except (LookupError, ValueError, OSError, StopIteration) as e:
+            entry.update(status="failed", error=str(e) or "no .dsc")
 
     # Largest first, so the kernel doesn't start last and run alone.
     todo = sorted((e for e in entries if e.get("method")),
