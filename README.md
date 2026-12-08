@@ -75,7 +75,7 @@ version 2.1 as it contains important fixes.
 U-Boot is needed for the RB1 board. If you are not targeting this board, you
 can go to the next section.
 
-Building U-Boot for the RB1 requires the following extra build-dependencies:
+Building U-Boot for the RB1 requires the following extra build dependencies:
 
 ```bash
 apt -y install \
@@ -106,11 +106,11 @@ Linux kernel package; see the [Kernel](#kernel) section for details.
 
 Build a custom kernel if you want to run your own `qcom-next` tree, `mainline`
 or `linux-next` instead. See the [Kernel](#kernel) section for the
-build-dependencies and the build instructions, then come back here.
+build dependencies and the build instructions, then come back here.
 
 ### Build the image
 
-Building the image requires the following build-dependencies:
+Building the image requires the following build dependencies:
 
 ```bash
 apt -y install
@@ -443,7 +443,7 @@ To install the kernel from the Debian archive instead, see
 You can also build a kernel yourself, for instance to test a local change or to
 compare `qcom-next` against `mainline` or `linux-next`.
 
-Building a Linux kernel deb requires the following build-dependencies:
+Building a Linux kernel deb requires the following build dependencies:
 
 ```bash
 apt -y install \
