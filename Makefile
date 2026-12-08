@@ -8,7 +8,7 @@ check: vex-schema osv-schema
 	shopt -s nullglob globstar; scripts/vex-check.py vex/**/*.openvex.json advisories/**/*.osv.json
 
 test: vex-schema osv-schema
-	py.test-3 --verbose ci/test_vex.py
+	py.test-3 --verbose ci/test_vex.py ci/test_fetch_sources.py
 
 # OpenVEX v0.2.0 schema (CC0-1.0); keep validation reproducible without
 # vendoring the upstream file. Update the revision and checksum together.
