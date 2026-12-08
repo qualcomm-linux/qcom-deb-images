@@ -1,0 +1,395 @@
+#!/usr/bin/python3 -I
+# Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+# SPDX-License-Identifier: BSD-3-Clause
+"""Fetch and unpack the Debian sources of everything listed in an SBOM.
+
+Reads a syft SPDX JSON SBOM (optionally gzipped) and the matching
+rootfs-sbom.syft-apt-origins.json, then fetches the source package
+for each binary package at the exact version recorded in the SBOM, and
+unpacks it with all Debian patches applied into one combined source tree.
+
+The apt repositories come from the apt-origins file: each repository the
+image had enabled is set up as deb-src in a private apt configuration under
+the output directory, so neither the host's apt setup nor root access is
+needed. Source packages still in the archive are looked up and downloaded
+through python3-apt, which checks every file against the signed indices,
+just like "apt-get source".
+
+Output layout:
+  OUTDIR/apt/        private apt configuration and indices; use it with
+                     APT_CONFIG=OUTDIR/apt/apt.conf apt-get source ...
+  OUTDIR/downloads/  .dsc files and tarballs
+  OUTDIR/tree/       one directory per source package, patches applied
+  OUTDIR/logs/       dpkg-source and quilt output per source package
+  OUTDIR/sources.json  what was fetched from where, and any failures
+
+Nothing from the downloaded sources is executed: patches are applied by
+dpkg-source (format 3.0 (quilt)) or quilt (other formats with a series),
+never by running debian/rules. Source packages that leave patching to
+debian/rules, such as gcc, are reported as incomplete.
+"""
+
+import argparse
+import base64
+import collections
+import concurrent.futures
+import gzip
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+import apt_pkg
+from debian import deb822
+from packageurl import PackageURL
+from spdx_tools.spdx.parser.error import SPDXParsingError
+from spdx_tools.spdx.parser.jsonlikedict.json_like_dict_parser import (
+    JsonLikeDictParser)
+
+# A file of a source package, with its apt_pkg.HashStringList from the
+# archive.
+File = collections.namedtuple("File", "uri name hashes size")
+
+
+def log(*args):
+    print(*args, file=sys.stderr, flush=True)
+
+
+def load_json(path):
+    with open(path, "rb") as f:
+        data = f.read()
+    if data[:2] == b"\x1f\x8b":
+        data = gzip.decompress(data)
+    return json.loads(data)
+
+
+def sbom_sources(path):
+    """Map (source, source version) to the binary packages built from it."""
+    try:
+        document = JsonLikeDictParser().parse(load_json(path))
+    except SPDXParsingError as e:
+        sys.exit(f"error: {path}: not an SPDX JSON document: "
+                 + "; ".join(e.get_messages()))
+    sources = collections.defaultdict(set)
+    for package in document.packages:
+        for ref in package.external_references:
+            if ref.reference_type != "purl":
+                continue
+            purl = PackageURL.from_string(ref.locator)
+            if purl.type != "deb":
+                continue
+            # syft's "upstream" is the source package, with its version
+            # only when it differs from the binary package's.
+            source, _, version = purl.qualifiers.get(
+                "upstream", purl.name).partition("@")
+            sources[(source, version or purl.version)].add(
+                f"{purl.name}={purl.version}")
+    return sources
+
+
+class Apt:
+    """A private apt configuration with deb-src entries."""
+
+    def __init__(self, root, origins):
+        self.root = os.path.abspath(root)
+        self.conf = os.path.join(self.root, "apt.conf")
+        for sub in ("sources.list.d", "keyrings", "apt.conf.d",
+                    "preferences.d", "trusted.gpg.d", "state/lists/partial",
+                    "cache/archives/partial"):
+            os.makedirs(os.path.join(self.root, sub), exist_ok=True)
+        open(os.path.join(self.root, "state", "status"), "a").close()
+        open(os.path.join(self.root, "sources.list"), "w").close()
+        arches = collections.Counter(
+            p.get("architecture") for p in origins.get("packages", []))
+        arch = next((a for a, _ in arches.most_common() if a != "all"),
+                    "arm64")
+        r = self.root
+        with open(self.conf, "w") as f:
+            f.write(f"""\
+Dir::State "{r}/state";
+Dir::State::status "{r}/state/status";
+Dir::Cache "{r}/cache";
+Dir::Etc::main "/dev/null";
+Dir::Etc::parts "{r}/apt.conf.d";
+Dir::Etc::sourcelist "{r}/sources.list";
+Dir::Etc::sourceparts "{r}/sources.list.d";
+Dir::Etc::preferences "{r}/preferences";
+Dir::Etc::preferencesparts "{r}/preferences.d";
+Dir::Etc::trusted "{r}/trusted.gpg";
+Dir::Etc::trustedparts "{r}/trusted.gpg.d";
+APT::Architecture "{arch}";
+APT::Get::Only-Source "true";
+Acquire::Languages "none";
+Acquire::Retries "3";
+""")
+        # Read only our configuration, not the host's /etc/apt. This must
+        # happen before "import apt", which would otherwise do it.
+        os.environ["APT_CONFIG"] = self.conf
+        apt_pkg.init_config()
+        apt_pkg.init_system()
+        import apt.progress.text
+        self.progress = apt.progress.text.AcquireProgress(sys.stderr)
+        self.write_sources(origins)
+
+    def write_sources(self, origins):
+        keyrings = origins.get("keyrings", {})
+        stanzas = {uri.rstrip("/"): deb822.Deb822(text)
+                   for uri, text in origins.get("sources", {}).items()}
+        # The image may have had several stanzas per URI (forky and
+        # forky-backports, say) of which apt-origins keeps one, so also
+        # enable every suite and component packages were installed from.
+        used = collections.defaultdict(lambda: (set(), set()))
+        for pkg in origins.get("packages", []):
+            for archive in pkg.get("archives", []):
+                suites, comps = used[archive["uri"].rstrip("/")]
+                suites.add(archive["suite"])
+                comps.add(archive["component"])
+        written = []
+        for uri in sorted(set(stanzas) | set(used)):
+            stanza = stanzas.get(uri)
+            if stanza is None:
+                log(f"warning: no apt source stanza for {uri}, so no "
+                    "Signed-By key to verify it with")
+                stanza = deb822.Deb822({"URIs": uri})
+            suites, comps = used[uri]
+            stanza["Types"] = "deb-src"
+            stanza["Enabled"] = "yes"
+            stanza["Suites"] = " ".join(
+                sorted(suites | set(stanza.get("Suites", "").split())))
+            stanza["Components"] = " ".join(
+                sorted(comps | set(stanza.get("Components", "").split())))
+            signed_by = stanza.get("Signed-By", "").strip()
+            if signed_by in keyrings:
+                path = os.path.join(self.root, "keyrings",
+                                    os.path.basename(signed_by))
+                with open(path, "wb") as f:
+                    f.write(base64.b64decode(keyrings[signed_by]))
+                stanza["Signed-By"] = path
+            written.append(stanza.dump())
+        with open(os.path.join(self.root, "sources.list.d",
+                               "fetch-sources.sources"), "w") as f:
+            f.write("\n".join(written))
+
+    def update(self):
+        import apt
+        apt.Cache(memonly=True).update(self.progress)
+
+    def source_records(self, names):
+        """Map each of names to {version: (site, [File])} in one pass."""
+        found = collections.defaultdict(dict)
+        records = apt_pkg.SourceRecords()
+        while records.step():
+            if records.package not in names:
+                continue
+            versions = found[records.package]
+            if records.version in versions:
+                continue
+            index = records.index
+            versions[records.version] = (
+                index.archive_uri("").rstrip("/"),
+                [File(index.archive_uri(f.path), os.path.basename(f.path),
+                      f.hashes, f.size) for f in records.files])
+        return found
+
+    def fetch(self, files, directory):
+        """Download files into directory; return {name: error}.
+
+        Files that fail get a second try: the QLI archive redirects to URLs
+        that expire after a minute, which can pass while apt is busy with a
+        large download from the same host.
+        """
+        errors = self.fetch_once(files, directory)
+        if errors:
+            errors = self.fetch_once(
+                [f for f in files if f.name in errors], directory)
+        return errors
+
+    def fetch_once(self, files, directory):
+        fetcher = apt_pkg.Acquire(self.progress)
+        items = []
+        for f in files:
+            path = os.path.join(directory, f.name)
+            if os.path.exists(path) and f.hashes.verify_file(path):
+                continue
+            items.append((f, apt_pkg.AcquireFile(
+                fetcher, f.uri, hash=f.hashes, size=f.size,
+                short_descr=f.name, descr=f.uri, destfile=path)))
+        if items:
+            fetcher.run()
+        return {f.name: item.error_text or "download failed"
+                for f, item in items if item.status != item.STAT_DONE}
+
+
+def describe(errors):
+    return "; ".join(f"{name}: {error}" for name, error in errors.items())
+
+
+def series_patches(tree):
+    try:
+        with open(os.path.join(tree, "debian", "patches", "series")) as f:
+            return [line.split()[0] for line in f
+                    if line.strip() and not line.lstrip().startswith("#")]
+    except FileNotFoundError:
+        return []
+
+
+def check_tree(tree):
+    """Count the patches of tree; return (count, why it is incomplete)."""
+    patches = series_patches(tree)
+    try:
+        with open(os.path.join(tree, ".pc", "applied-patches")) as f:
+            applied = len([line for line in f if line.strip()])
+    except FileNotFoundError:
+        applied = 0
+    if applied < len(patches):
+        return len(patches), (f"only {applied} of {len(patches)} patches "
+                              "applied")
+    patch_dir = os.path.join(tree, "debian", "patches")
+    if (os.path.isdir(patch_dir) and os.listdir(patch_dir)
+            and not os.path.exists(os.path.join(patch_dir, "series"))):
+        return 0, ("patches not applied: debian/patches has no series, "
+                   "debian/rules applies them")
+    return len(patches), None
+
+
+def extract(entry, out):
+    """Unpack the .dsc and apply its patches; update entry in place."""
+    dsc = os.path.join(out, entry["dsc"])
+    with open(dsc) as f:
+        entry["format"] = deb822.Dsc(f).get("Format", "1.0")
+    target = os.path.join(out, "tree", entry["directory"])
+    if not os.path.isdir(target):
+        tmp = target + ".partial"
+        shutil.rmtree(tmp, ignore_errors=True)
+        logfile = os.path.join("logs", entry["directory"] + ".log")
+        with open(os.path.join(out, logfile), "w") as log_out:
+            result = subprocess.run(
+                ["dpkg-source", "--no-copy", "-x", dsc, tmp],
+                stdout=log_out, stderr=subprocess.STDOUT)
+            if result.returncode:
+                entry.update(status="failed",
+                             error=f"dpkg-source failed, see {logfile}")
+                shutil.rmtree(tmp, ignore_errors=True)
+                return entry
+            # dpkg-source only applies the patches of format 3.0 (quilt),
+            # it leaves those of 1.0 or 3.0 (native) to debian/rules, which
+            # mostly uses quilt for them too.
+            if entry["format"] != "3.0 (quilt)" and series_patches(tmp):
+                subprocess.run(
+                    ["quilt", "--quiltrc", "-", "push", "-a"], cwd=tmp,
+                    env=dict(os.environ, QUILT_PATCHES="debian/patches",
+                             QUILT_PC=".pc"),
+                    stdout=log_out, stderr=subprocess.STDOUT)
+        os.rename(tmp, target)
+    entry["patches"], problem = check_tree(target)
+    if problem:
+        entry.update(status="incomplete", error=problem)
+    else:
+        entry["status"] = "ok"
+    return entry
+
+
+def fetched(entry, method, files):
+    """Record where entry's files came from, ready for extract()."""
+    dsc = next(f.name for f in files if f.name.endswith(".dsc"))
+    # Named like the .dsc, source_version without the epoch.
+    entry.update(method=method, dsc=os.path.join("downloads", dsc),
+                 directory=dsc.removesuffix(".dsc"),
+                 size=sum(f.size for f in files))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--sbom", required=True,
+                        help="SPDX JSON SBOM, may be gzipped")
+    parser.add_argument("--apt-origins", required=True,
+                        help="syft-apt-origins JSON, may be gzipped")
+    parser.add_argument("-o", "--output", default="out",
+                        help="output directory, created if needed "
+                        "(default: out)")
+    parser.add_argument("-j", "--jobs", type=int, default=os.cpu_count(),
+                        help="parallel unpacking jobs")
+    parser.add_argument("--skip-update", action="store_true",
+                        help="reuse the apt indices of a previous run")
+    parser.add_argument("source", nargs="*",
+                        help="only fetch these source packages")
+    args = parser.parse_args()
+
+    sources = sbom_sources(args.sbom)
+    origins = load_json(args.apt_origins)
+    if args.source:
+        sources = {k: v for k, v in sources.items() if k[0] in args.source}
+    if not sources:
+        sys.exit("error: no Debian packages selected from the SBOM")
+
+    # Which archives each source came from, according to apt-origins; its
+    # binary packages often share them.
+    archives = collections.defaultdict(list)
+    for pkg in origins.get("packages", []):
+        key = (pkg["source"], pkg["source_version"])
+        for archive in pkg.get("archives", []):
+            if archive not in archives[key]:
+                archives[key].append(archive)
+
+    out = os.path.abspath(args.output)
+    downloads = os.path.join(out, "downloads")
+    for d in ("downloads", "tree", "logs"):
+        os.makedirs(os.path.join(out, d), exist_ok=True)
+
+    entries = [{"source": source, "version": version,
+                "binaries": sorted(binaries),
+                "archives": archives.get((source, version), [])}
+               for (source, version), binaries in sorted(sources.items())]
+    log(f"{len(entries)} source packages")
+
+    apt = Apt(os.path.join(out, "apt"), origins)
+    if not args.skip_update:
+        apt.update()
+    records = apt.source_records({e["source"] for e in entries})
+    from_apt = []
+    for entry in entries:
+        found = records.get(entry["source"], {}).get(entry["version"])
+        if found:
+            entry["site"], files = found
+            from_apt.append((entry, files))
+    errors = apt.fetch([f for _, files in from_apt for f in files],
+                       downloads)
+    for entry, files in from_apt:
+        failed = {f.name: errors[f.name] for f in files if f.name in errors}
+        if failed:
+            entry["apt_error"] = describe(failed)
+        else:
+            fetched(entry, "apt", files)
+
+    for entry in entries:
+        if not entry.get("method"):
+            entry.update(status="failed",
+                         error=entry.get("apt_error", "not in the archive"))
+
+    # Largest first, so the kernel doesn't start last and run alone.
+    todo = sorted((e for e in entries if e.get("method")),
+                  key=lambda e: -e["size"])
+    log(f"unpacking {len(todo)} source packages")
+    with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
+        for entry in pool.map(lambda e: extract(e, out), todo):
+            log(f"  {entry['status']}: {entry['directory']}"
+                + (f" ({entry['error']})" if entry.get("error") else ""))
+
+    with open(os.path.join(out, "sources.json"), "w") as f:
+        json.dump({"sbom": os.path.abspath(args.sbom),
+                   "apt_origins": os.path.abspath(args.apt_origins),
+                   "sources": entries}, f, indent=1)
+        f.write("\n")
+
+    bad = [e for e in entries if e["status"] != "ok"]
+    for entry in bad:
+        log(f"{entry['status'].upper()}: {entry['source']} "
+            f"{entry['version']}: {entry['error']}")
+    log(f"{len(entries) - len(bad)}/{len(entries)} source packages in "
+        f"{os.path.join(out, 'tree')}")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
