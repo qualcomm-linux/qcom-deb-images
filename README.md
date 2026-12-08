@@ -78,7 +78,19 @@ can go to the next section.
 Building U-Boot for the RB1 requires the following extra build-dependencies:
 
 ```bash
-apt -y install git crossbuild-essential-arm64 make bison flex bc libssl-dev gnutls-dev xxd coreutils gzip mkbootimg
+apt -y install \
+    bc \
+    bison \
+    coreutils \
+    crossbuild-essential-arm64 \
+    flex \
+    git \
+    gnutls-dev \
+    gzip \
+    libssl-dev \
+    make \
+    mkbootimg \
+    xxd
 ```
 
 To build U-Boot for the RB1, run:
@@ -101,7 +113,17 @@ build-dependencies and the build instructions, then come back here.
 Building the image requires the following build-dependencies:
 
 ```bash
-apt -y install debian-archive-keyring make mmdebstrap mtools python3-pexpect python3-pytest qemu-efi-aarch64 qemu-system-arm xmlstarlet python3-defusedxml
+apt -y install
+    debian-archive-keyring \
+    make \
+    mmdebstrap \
+    mtools \
+    python3-defusedxml \
+    python3-pexpect \
+    python3-pytest \
+    qemu-efi-aarch64 \
+    qemu-system-arm \
+    xmlstarlet
 ```
 
 To build flashable assets for all supported boards, follow these steps:
@@ -422,8 +444,25 @@ You can also build a kernel yourself, for instance to test a local change or to
 compare `qcom-next` against `mainline` or `linux-next`.
 
 Building a Linux kernel deb requires the following build-dependencies:
+
 ```bash
-apt -y install git crossbuild-essential-arm64 make flex bison bc libdw-dev libelf-dev libssl-dev libssl-dev:arm64 dpkg-dev debhelper-compat kmod python3 rsync coreutils
+apt -y install \
+    bc \
+    bison \
+    coreutils \
+    crossbuild-essential-arm64 \
+    debhelper-compat \
+    dpkg-dev \
+    flex \
+    git \
+    kmod \
+    libdw-dev \
+    libelf-dev \
+    libssl-dev \
+    libssl-dev:arm64 \
+    make \
+    python3 \
+    rsync
 ```
 
 Note that to install `libssl-dev:arm64` on a non-arm64 host, you will need to
