@@ -7,6 +7,11 @@
 # The failures below were all observed in run 35371401209 and are collected in
 # https://github.com/qualcomm-linux/qcom-deb-images/issues/645.
 
+monaco-arduino-monza:
+  - test: WiFi_Firmware_Driver
+    comment: "cfg80211 rejects the Debian-signed regulatory.db, fixed by https://github.com/qualcomm-linux/qcom-deb-images/pull/863"
+    kernels: [arduino]
+
 qcs615-ride:
   - test: EFI_Variable_Validation
     comment: "fails with the stock Debian kernel, https://github.com/qualcomm-linux/qcom-deb-images/issues/645"
