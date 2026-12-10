@@ -892,6 +892,15 @@ actions:
 {{- end }}
 
   - action: run
+    description: Clean the APT cache
+    chroot: true
+    command: |
+      set -eux
+      # remove the downloaded packages and the binary caches, which apt
+      # regenerates on demand
+      apt-get clean
+
+  - action: run
     description: Create DTBs tarball
     chroot: false
     command: |
