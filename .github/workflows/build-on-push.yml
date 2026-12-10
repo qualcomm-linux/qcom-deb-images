@@ -2,13 +2,46 @@ name: Build on push to branch
 
 on:
   push:
-    branches: [main]
+    # wip/obbardc/ci-fixes is where CI changes are tried before they go to
+    # main. Nothing else runs there: the daily builds and the workflow_run
+    # chains are all bound to main, so without this the branch builds and tests
+    # nothing. Never merge this to main.
+    branches: [main, wip/obbardc/ci-fixes]
 
 # grant nothing by default; every job below declares the scopes it needs
 permissions: {}
 
 jobs:
+  # TEMPORARY, with the test branch trigger above: trying a CI change means
+  # pushing to the branch over and over, and rebuilding the images every time
+  # costs an hour of self-hosted runner for a change that only touches the test
+  # half. Pin a build in .github/ci-testing-build-url to reuse it instead.
+  build-url:
+    name: Resolve the build to test
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read # find the latest nightly runs and their jobs
+      contents: read # actions/checkout
+    outputs:
+      test_matrix: ${{ steps.resolve.outputs.test_matrix }}
+      rebuild: ${{ steps.resolve.outputs.rebuild }}
+    steps:
+      - name: Clone repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Resolve the builds to test
+        id: resolve
+        env:
+          SUITES: '["trixie","forky"]'
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: .github/scripts/ci-testing-resolve-builds.sh
+
   build:
+    needs: build-url
+    if: needs.build-url.outputs.rebuild == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -30,14 +63,22 @@ jobs:
       contents: read
 
   test:
-    # one test run per suite, matching the images the build job produces;
-    # without this only the default suite, trixie, is ever tested
+    # one run per kernel and suite, from the matrix the resolver built. Name it
+    # explicitly: the default lists every matrix value, the URL among them
+    name: >-
+      ${{ matrix.kernel }}, ${{ matrix.suite
+      }}${{ matrix.variant && format(', {0}', matrix.variant) || ''
+      }}${{ matrix.build && format(', build {0}', matrix.build) || '' }}
     strategy:
       fail-fast: false
-      matrix:
-        suite: [trixie, forky]
+      matrix: ${{ fromJson(needs.build-url.outputs.test_matrix) }}
     uses: $/.github/workflows/test.yml
-    needs: build
+    needs: [build-url, build]
+    # the build job is skipped when a build is pinned, which "always()" is
+    # needed to see; a build that actually failed must still stop the tests
+    if: >-
+      always() && needs.build-url.result == 'success' &&
+      (needs.build.result == 'success' || needs.build.result == 'skipped')
     permissions:
       checks: write
       contents: read
@@ -46,10 +87,13 @@ jobs:
     secrets:
       LAVATOKEN: ${{ secrets.LAVATOKEN }}
     with:
-      url: ${{ needs.build.outputs.artifacts_url }}
+      # the pinned build if there is one, the build we just made otherwise
+      url: ${{ matrix.url || needs.build.outputs.artifacts_url }}
       suite: ${{ matrix.suite }}
+      # a pin that names no variant is tested on the console images
+      variant: ${{ matrix.variant || 'console' }}
       # the boards tested come from .github/lava-boards.yml
-      kernel: qcom-next
+      kernel: ${{ matrix.kernel }}
 
   publish-test-results:
     if: ${{ !cancelled() && needs.test.result != 'skipped' }}
