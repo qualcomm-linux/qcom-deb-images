@@ -31,8 +31,8 @@ lemans-evk:
 
 monaco-arduino-monza:
   - test: Ethernet_Basic_Validation
-    comment: "fails on arduino and mainline, https://github.com/qualcomm-linux/qcom-deb-images/issues/695"
-    kernels: [arduino, mainline]
+    comment: "fails on arduino, https://github.com/qualcomm-linux/qcom-deb-images/issues/695"
+    kernels: [arduino]
 
 qcs615-ride:
   - test: EFI_Variable_Validation
