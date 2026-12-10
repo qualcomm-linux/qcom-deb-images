@@ -31,3 +31,13 @@ qrb2210-arduino-imola:
 qrb2210-rb1:
   - test: EFI_Variable_Validation
     comment: "expected to work on this board, does not yet, https://github.com/qualcomm-linux/qcom-deb-images/issues/645"
+
+talos-lyra-evk:
+  # the DSP libraries for this board are only in hexagon-dsp-binaries
+  # 0~20261124-1 and later, which is not in forky yet
+  - test: fastrpc_test_adsp
+    comment: "no DSP libraries for this board, https://github.com/linux-msm/hexagon-dsp-binaries/pull/99"
+    kernels: [qcom-next]
+  - test: fastrpc_test_cdsp
+    comment: "no DSP libraries for this board, https://github.com/linux-msm/hexagon-dsp-binaries/pull/99"
+    kernels: [qcom-next]
