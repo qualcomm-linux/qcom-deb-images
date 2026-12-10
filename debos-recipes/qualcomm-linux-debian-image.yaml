@@ -275,6 +275,16 @@ actions:
       rm -f /usr/local/bin/apt-snapshot-toggle
 
   - action: run
+    description: Clean the APT cache
+    chroot: true
+    command: |
+      set -eux
+      # remove the downloaded packages and the binary caches, which apt
+      # regenerates on demand; keep the package indexes, the SBOM's APT
+      # origins are read from them
+      apt-get clean
+
+  - action: run
     description: Extract partition images
     postprocess: true
     command: |
