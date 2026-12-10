@@ -279,6 +279,20 @@ actions:
 {{- end }}
 {{- end }}
 
+  # APT can't discover snapshots of a repository before its InRelease has
+  # been cached (https://bugs.debian.org/1074402), e.g. when adding a new
+  # Qualcomm repository such as qli-staging; map the host to its snapshot
+  # URI layout so the first update selects the snapshot. This doesn't
+  # enable snapshots by default.
+  - action: run
+    description: Configure Qualcomm APT snapshot URI discovery
+    chroot: true
+    command: |
+      set -eux
+      tee /etc/apt/apt.conf.d/50qli-snapshots <<EOF
+      Acquire::Snapshots::URI::Host::deb.debusine.qualcomm.com "https://deb.debusine.qualcomm.com/@PATH@/@SNAPSHOTID@/";
+      EOF
+
 # Qualcomm Linux maintains overlays for trixie/forky
 # but only configure the sources when enabled. Some builds (e.g. Vanilla Debian)
 # may not want to setup the QLI repo.
@@ -368,8 +382,10 @@ actions:
               exit 1
           fi
           # rewrite the mirror URL to the dated snapshot archive and disable
-          # Check-Valid-Until (snapshots are static, so the Release becomes stale)
+          # Check-Valid-Until (snapshots are static, so the Release becomes stale);
+          # disable APT's own snapshot handling as the URI is already timestamped
           sed "$@" \
+              -e "/^Enabled:/a\\Snapshot: disable" \
               -e "/^Enabled:/a\\# TODO: remove Check-Valid-Until once Debusine-based snapshots are available" \
               -e "/^Enabled:/a\\Check-Valid-Until: no" \
               "$src" > "/etc/apt/sources.list.d/snapshot_${name}.sources"
@@ -871,7 +887,18 @@ actions:
     command: |
       set -eux
       apt-snapshot-toggle disable
+      # replace the snapshot package indexes with the live ones
+      apt-get update
 {{- end }}
+
+  - action: run
+    description: Clean the APT cache
+    chroot: true
+    command: |
+      set -eux
+      # remove the downloaded packages and the binary caches, which apt
+      # regenerates on demand
+      apt-get clean
 
   - action: run
     description: Create DTBs tarball
