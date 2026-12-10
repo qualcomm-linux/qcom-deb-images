@@ -871,6 +871,8 @@ actions:
     command: |
       set -eux
       apt-snapshot-toggle disable
+      # replace the snapshot package indexes with the live ones
+      apt-get update
 {{- end }}
 
   - action: run
