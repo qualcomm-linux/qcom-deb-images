@@ -172,8 +172,10 @@ jobs:
           # fails if /dev/kvm is unavailable, rather than silently falling
           # back to another backend or running without a fakemachine.
           # Make all available CPUs accessible to the fakemachine.
+          # Give the machine 16GiB of memory so the DKMS modules of the
+          # multimedia variant build with several parallel jobs.
           # The Makefile reads FAKEMACHINE_OPTS from the environment.
-          echo "FAKEMACHINE_OPTS=--fakemachine-backend kvm --cpus $(nproc)" >>"$GITHUB_ENV"
+          echo "FAKEMACHINE_OPTS=--fakemachine-backend kvm --cpus $(nproc) --memory 16GiB" >>"$GITHUB_ENV"
 
       - name: Build rootfs with debos
         run: |
@@ -198,7 +200,6 @@ jobs:
           # exhausting memory.
           debos \
               ${FAKEMACHINE_OPTS} \
-              --memory 1GiB \
               --scratchsize 12GiB \
               -t aptlocalrepo:${PWD}/local-apt-repo \
               -t "buildid:${BUILD_ID}" \
