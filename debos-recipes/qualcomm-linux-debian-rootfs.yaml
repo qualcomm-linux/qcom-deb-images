@@ -854,23 +854,23 @@ actions:
       set -eux
       umount "${ROOTDIR}/media/apt-local-repo"
       rmdir -v "${ROOTDIR}/media/apt-local-repo"
-
-  - action: run
-    description: APT update without local APT repository
-    chroot: true
-    command: |
-      set -eux
-      rm -v /etc/apt/sources.list.d/apt-local-repo.sources
-      apt-get update
 {{- end }}
 
-{{- if $snapshot }}
+{{- if or (ne $aptlocalrepo "none") $snapshot }}
   - action: run
-    description: Restore APT sources to live mirrors
+    description: Restore final APT sources
     chroot: true
     command: |
       set -eux
+{{- if ne $aptlocalrepo "none" }}
+      rm -v /etc/apt/sources.list.d/apt-local-repo.sources
+{{- end }}
+{{- if $snapshot }}
       apt-snapshot-toggle disable
+{{- end }}
+      # refresh the package indexes for the final sources, replacing any
+      # from the local repository or the snapshots
+      apt-get update
 {{- end }}
 
   - action: run
