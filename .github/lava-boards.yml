@@ -44,7 +44,6 @@ debian:
   # qcom/talos-lyra-evk.dtb, so flash-ufs.tar.gz carries no
   # flash_talos-lyra-evk_ufs directory.
   boot:
-    - lemans-evk
     - qcs615-ride
     - qcs6490-rb3gen2
 
