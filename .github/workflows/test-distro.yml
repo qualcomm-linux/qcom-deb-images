@@ -83,7 +83,7 @@ env:
   # The revision of lava-test-plans the jobs are rendered with. It is pinned on
   # the uses: lines below, which cannot take an expression, so keep this in step
   # with them - it is only recorded in the job metadata.
-  LAVA_TEST_PLANS_REF: ab6a86fd3201adb1dd5d610cb2220144ba81cf56
+  LAVA_TEST_PLANS_REF: 3b55be1cc8d3dc94e92185a8debacd3b9aa7abed
 
 jobs:
   prepare-boot-jobs:
@@ -116,7 +116,7 @@ jobs:
 
       - name: Render boot jobs
         id: lava-test-plans
-        uses: qualcomm-linux/lava-test-plans@ab6a86fd3201adb1dd5d610cb2220144ba81cf56 # master
+        uses: qualcomm-linux/lava-test-plans@3b55be1cc8d3dc94e92185a8debacd3b9aa7abed # wip/obbardc/qcom-deb-images-flaky
         with:
           machines: ${{ inputs.devices }}
           build_url: ${{ inputs.url }}
@@ -272,7 +272,7 @@ jobs:
 
       - name: Render pre-merge jobs
         id: lava-test-plans
-        uses: qualcomm-linux/lava-test-plans@ab6a86fd3201adb1dd5d610cb2220144ba81cf56 # master
+        uses: qualcomm-linux/lava-test-plans@3b55be1cc8d3dc94e92185a8debacd3b9aa7abed # wip/obbardc/qcom-deb-images-flaky
         with:
           machines: ${{ needs.boot-job-result.outputs.booted_devices }}
           build_url: ${{ inputs.url }}
@@ -370,11 +370,8 @@ jobs:
           known_failures_file: ${{ inputs.known_failures_file }}
           kernel: ${{ inputs.kernel }}
 
-      - name: Download summary
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          artifact-ids: ${{ steps.generate-summary.outputs.artifact_id }}
-
+      # test-job-summary writes the summary into the workspace before it
+      # uploads it, so there is no need to download it back
       - name: Publish test job details
         env:
           SUMMARY_FILE: ${{ env.VARIANT }}-test_job_summary

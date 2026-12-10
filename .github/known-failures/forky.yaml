@@ -7,41 +7,6 @@
 # The failures below were all observed in run 35371401209 and are collected in
 # https://github.com/qualcomm-linux/qcom-deb-images/issues/645.
 
-glymur-crd:
-  - test: fastrpc_test_adsp
-    comment: "fails on linux-next and mainline, https://github.com/qualcomm-linux/qcom-deb-images/issues/696"
-    kernels: [linux-next, mainline]
-
-lemans-evk:
-  - test: BT_ON_OFF
-    comment: "fails with the stock Debian kernel, https://github.com/qualcomm-linux/qcom-deb-images/issues/645"
-    kernels: [debian]
-  - test: EFI_Variable_Validation
-    comment: "fails with the stock Debian kernel, https://github.com/qualcomm-linux/qcom-deb-images/issues/645"
-    kernels: [debian]
-  - test: WiFi_Firmware_Driver
-    comment: "fails with the stock Debian kernel, https://github.com/qualcomm-linux/qcom-deb-images/issues/645"
-    kernels: [debian]
-  - test: cdsp_remoteproc
-    comment: "fails on lemans-evk, https://github.com/qualcomm-linux/qcom-deb-images/issues/645"
-    kernels: [debian, qcom-next]
-  - test: fastrpc_test
-    comment: "fails on lemans-evk, https://github.com/qualcomm-linux/qcom-deb-images/issues/645"
-    kernels: [qcom-next]
-  - test: hotplug
-    comment: "fails with the stock Debian kernel, https://github.com/qualcomm-linux/qcom-deb-images/issues/645"
-    kernels: [debian]
-
-monaco-arduino-monza:
-  - test: Ethernet_Basic_Validation
-    comment: "fails on arduino, linux-next and mainline, https://github.com/qualcomm-linux/qcom-deb-images/issues/695"
-    kernels: [arduino, linux-next, mainline]
-
-monaco-evk:
-  - test: BT_ON_OFF
-    comment: "fails on arduino, https://github.com/qualcomm-linux/qcom-deb-images/issues/645; fails on linux-next, which does not describe the WCN6855 Bluetooth on this board, https://github.com/qualcomm-linux/qcom-deb-images/issues/670"
-    kernels: [arduino, linux-next]
-
 qcs615-ride:
   - test: EFI_Variable_Validation
     comment: "fails with the stock Debian kernel, https://github.com/qualcomm-linux/qcom-deb-images/issues/645"
@@ -49,13 +14,9 @@ qcs615-ride:
   - test: WiFi_Firmware_Driver
     comment: "fails with the stock Debian kernel, https://github.com/qualcomm-linux/qcom-deb-images/issues/645"
     kernels: [debian]
-  - test: hotplug
-    comment: "fails with the stock Debian kernel, https://github.com/qualcomm-linux/qcom-deb-images/issues/645"
-    kernels: [debian]
 
 qcs6490-rb3gen2:
-  # these two pass on every other kernel flavour on this board; hotplug is
-  # flaky, so it is excluded in lava-test-plans
+  # these two pass on every other kernel flavour on this board
   - test: EFI_Variable_Validation
     comment: "fails with the stock Debian kernel, https://github.com/qualcomm-linux/qcom-deb-images/issues/645"
     kernels: [debian]
@@ -66,18 +27,17 @@ qcs6490-rb3gen2:
 qrb2210-arduino-imola:
   - test: EFI_Variable_Validation
     comment: "expected to work on this board, does not yet, https://github.com/qualcomm-linux/qcom-deb-images/issues/645"
-  - test: fastrpc_test_adsp
-    comment: "fails on arduino, linux-next and mainline, https://github.com/qualcomm-linux/qcom-deb-images/issues/696"
-    kernels: [arduino, linux-next, mainline]
 
 qrb2210-rb1:
-  - test: BT_ON_OFF
-    comment: "controller stays unconfigured (DOWN RAW, no valid BD address) and is not visible to bluetoothctl, https://github.com/qualcomm-linux/qcom-deb-images/issues/719"
   - test: EFI_Variable_Validation
     comment: "expected to work on this board, does not yet, https://github.com/qualcomm-linux/qcom-deb-images/issues/645"
 
-shikra-iqs-evk:
-  # shikra is only tested on linux-next, see .github/lava-boards.yml
+talos-lyra-evk:
+  # the DSP libraries for this board are only in hexagon-dsp-binaries
+  # 0~20261124-1 and later, which is not in forky yet
+  - test: fastrpc_test_adsp
+    comment: "no DSP libraries for this board, https://github.com/linux-msm/hexagon-dsp-binaries/pull/99"
+    kernels: [qcom-next]
   - test: fastrpc_test_cdsp
-    comment: "no FastRPC session can be created on the CDSP (AEE_EUNABLETOLOAD), https://github.com/qualcomm-linux/qcom-deb-images/issues/671"
-    kernels: [linux-next]
+    comment: "no DSP libraries for this board, https://github.com/linux-msm/hexagon-dsp-binaries/pull/99"
+    kernels: [qcom-next]

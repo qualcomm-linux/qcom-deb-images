@@ -9,6 +9,10 @@ permissions: {}
 jobs:
   event-file:
     name: "Upload event file"
+    # HACK: pushes to wip/obbardc/ci-fixes are tested by build-on-push.yml
+    # against the nightly builds; building its pull request again here only
+    # adds load to the runners and the LAVA lab. Never merge this.
+    if: ${{ github.head_ref != 'wip/obbardc/ci-fixes' }}
     runs-on: ubuntu-26.04
     permissions:
       contents: read # actions/upload-artifact
@@ -20,6 +24,10 @@ jobs:
         path: ${{ github.event_path }}
 
   build:
+    # HACK: pushes to wip/obbardc/ci-fixes are tested by build-on-push.yml
+    # against the nightly builds; building its pull request again here only
+    # adds load to the runners and the LAVA lab. Never merge this.
+    if: ${{ github.head_ref != 'wip/obbardc/ci-fixes' }}
     strategy:
       fail-fast: false
       matrix:
