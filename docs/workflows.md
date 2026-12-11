@@ -144,8 +144,8 @@ The SBOMs and vulnerability reports of the most recent build of each image are
 also published at a static location of the S3 bucket, for tooling to fetch them
 regularly: `qualcomm-linux/qcom-deb-images/latest/<channel>/<prefix>/`.
 
-`<prefix>` is the prefix of the image's artifacts, `<suite>[-<variant>][-<profile>]`
-(e.g. `trixie`, `trixie-xfce-debug`), and `<channel>` is passed to
+`<prefix>` is the prefix of the image's artifacts, `<suite>-<variant>[-<profile>]`
+(e.g. `trixie-console`, `trixie-xfce-debug`), and `<channel>` is passed to
 `sbom-compliance-scan.yml` by the workflow building the image:
 
 * `debian-qli`: the QLI images, from `build.yml`
