@@ -57,6 +57,14 @@ on:
           of the same suite and variant don't overwrite each other.
         type: string
         default: 'default'
+      artifact_suffix:
+        description: >
+          Suffix appended to the name of every published artifact (e.g.
+          "-qcom-next"), so that several calls in the same workflow run
+          building the same suite, variant and profile, e.g. with different
+          kernels, don't overwrite each other.
+        type: string
+        default: ''
       qcom_deb_images_ref:
         description: >
           Branch, tag or SHA of qcom-deb-images to build the images from. When
@@ -89,16 +97,17 @@ env:
     -t variant:${{ inputs.variant || 'console' }}
     ${{ inputs.debos_extra_args }}
   # Filename prefix for all published artifacts:
-  # "<suite>[-<variant>][-<profile>]".
+  # "<suite>[-<variant>][-<profile>][<artifact_suffix>]".
   #
   # The variant is omitted from the filename when "console" and the profile
   # when "default".
   ARTIFACT_PREFIX: >-
     ${{ format(
-      '{0}{1}{2}',
+      '{0}{1}{2}{3}',
       inputs.suite,
       (inputs.variant && inputs.variant != 'console') && format('-{0}', inputs.variant) || '',
-      (inputs.profile && inputs.profile != 'default') && format('-{0}', inputs.profile) || '')
+      (inputs.profile && inputs.profile != 'default') && format('-{0}', inputs.profile) || '',
+      inputs.artifact_suffix)
     }}
 
 jobs:
@@ -377,7 +386,7 @@ jobs:
       - name: Upload build URL
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: build_url
+          name: build_url${{ inputs.artifact_suffix }}
           path: build_url
       - name: Invoke test runner
         if: ${{ !inputs.skip_qemu_tests }}
