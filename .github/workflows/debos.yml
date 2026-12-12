@@ -65,6 +65,13 @@ on:
           kernels, don't overwrite each other.
         type: string
         default: ''
+      artifact_s3_dir:
+        description: >
+          Directory of the S3 bucket to upload the published artifacts to.
+          Empty for "<owner>/<repository>/<run id>-<run attempt>/", where
+          <owner> and <repository> are those of the calling workflow.
+        type: string
+        default: ''
       qcom_deb_images_ref:
         description: >
           Branch, tag or SHA of qcom-deb-images to build the images from. When
@@ -358,7 +365,7 @@ jobs:
           path: debos-artifacts
           # these should be the defaults; or ought to reuse BUILD_ID
           s3_bucket: qcom-prd-gh-artifacts
-          destination: ${{ github.repository_owner }}/${{ github.event.repository.name }}/${{ github.run_id }}-${{ github.run_attempt }}/
+          destination: ${{ inputs.artifact_s3_dir || format('{0}/{1}/{2}-{3}/', github.repository_owner, github.event.repository.name, github.run_id, github.run_attempt) }}
 
       # the VEX coverage check and the vulnerability scan run once for all the
       # images of the calling workflow run, in sbom-compliance-scan.yml, from
