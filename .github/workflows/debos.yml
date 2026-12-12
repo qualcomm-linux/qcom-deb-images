@@ -90,6 +90,13 @@ on:
         description: S3 bucket to upload the published artifacts to
         type: string
         default: qcom-prd-gh-artifacts
+      runs_on:
+        description: >
+          Labels of the runner to build the images on, as a JSON array (e.g.
+          '["self-hosted", "some-label"]'), for callers that cannot use the
+          qcom-deb-images runners.
+        type: string
+        default: '["self-hosted", "qcom-u2404", "arm64-metal"]'
       qcom_deb_images_ref:
         description: >
           Branch, tag or SHA of qcom-deb-images to build the images from. When
@@ -143,9 +150,9 @@ jobs:
       contents: read # actions/checkout
     outputs:
       url: ${{ steps.upload_artifacts_s3.outputs.url }}
-    # arm64-metal runners are AWS a1.metal instances (16 vCPUs; 32GiB Memory);
-    # a standalone runner is created for each job
-    runs-on: [self-hosted, qcom-u2404, arm64-metal]
+    # by default, build on arm64-metal runners: AWS a1.metal instances (16
+    # vCPUs; 32GiB Memory); a standalone runner is created for each job
+    runs-on: ${{ fromJSON(inputs.runs_on) }}
     container:
       image: public.ecr.aws/debian/debian:${{ inputs.suite }}
       volumes:
