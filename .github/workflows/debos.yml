@@ -49,6 +49,15 @@ on:
           of the same suite and variant don't overwrite each other.
         type: string
         default: 'default'
+      qcom_deb_images_ref:
+        description: >
+          Branch, tag or SHA of qcom-deb-images to build the images from. When
+          called from qcom-deb-images itself, leave it empty to build the
+          commit that triggered the workflow; when called from another
+          repository, empty means the default branch, so pass the same ref as
+          the "uses:" line to keep the recipes in sync with this workflow.
+        type: string
+        default: ''
 
     outputs:
       artifacts_url:
@@ -105,8 +114,13 @@ jobs:
           apt -y upgrade --update
           apt -y full-upgrade
 
+      # check out qcom-deb-images explicitly, rather than the repository of
+      # the calling workflow, so that other repositories can call this
+      # workflow
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          repository: qualcomm-linux/qcom-deb-images
+          ref: ${{ inputs.qcom_deb_images_ref }}
           fetch-depth: 0
           persist-credentials: false
 
