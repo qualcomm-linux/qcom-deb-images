@@ -86,6 +86,10 @@ on:
           <owner> and <repository> are those of the calling workflow.
         type: string
         default: ''
+      artifact_s3_bucket:
+        description: S3 bucket to upload the published artifacts to
+        type: string
+        default: qcom-prd-gh-artifacts
       qcom_deb_images_ref:
         description: >
           Branch, tag or SHA of qcom-deb-images to build the images from. When
@@ -423,6 +427,16 @@ jobs:
           # generate sha256sums for all artifacts
           (cd "${dir}" && sha256sum * | tee "${ARTIFACT_PREFIX}-sha256sums.txt")
 
+      # TODO: have some autoexpiry in downstreams or at least document that
+      # is what downstreams have to do...
+      # TODO: document that the images should NOT be put into any PUBLIC storage.
+      # TODO: credentials come from the runner; document that callers' runners
+      # need write access to their bucket.
+      # TODO: artifact_s3_dir needs a trailing "/" for the returned URL to work;
+      # document it or append it.
+      # TODO: the URL uses the action's default fileserver_url, which may not
+      # serve callers' buckets; make it an input?
+      #
       # upload to a cloud storage space accessible by Axiom
       - name: Upload private artifacts (S3)
         uses: qualcomm-linux/upload-private-artifact-action@4940e9327cd7386acdb908b61c714c079b7d754b # aws-v4
@@ -430,7 +444,7 @@ jobs:
         with:
           path: debos-artifacts
           # these should be the defaults; or ought to reuse BUILD_ID
-          s3_bucket: qcom-prd-gh-artifacts
+          s3_bucket: ${{ inputs.artifact_s3_bucket }}
           destination: ${{ inputs.artifact_s3_dir || format('{0}/{1}/{2}-{3}/', github.repository_owner, github.event.repository.name, github.run_id, github.run_attempt) }}
 
       # the VEX coverage check and the vulnerability scan run once for all the
