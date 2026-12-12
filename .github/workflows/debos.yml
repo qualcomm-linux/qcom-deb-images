@@ -72,6 +72,10 @@ on:
           <owner> and <repository> are those of the calling workflow.
         type: string
         default: ''
+      artifact_s3_bucket:
+        description: S3 bucket to upload the published artifacts to
+        type: string
+        default: qcom-prd-gh-artifacts
       qcom_deb_images_ref:
         description: >
           Branch, tag or SHA of qcom-deb-images to build the images from. When
@@ -364,7 +368,7 @@ jobs:
         with:
           path: debos-artifacts
           # these should be the defaults; or ought to reuse BUILD_ID
-          s3_bucket: qcom-prd-gh-artifacts
+          s3_bucket: ${{ inputs.artifact_s3_bucket }}
           destination: ${{ inputs.artifact_s3_dir || format('{0}/{1}/{2}-{3}/', github.repository_owner, github.event.repository.name, github.run_id, github.run_attempt) }}
 
       # the VEX coverage check and the vulnerability scan run once for all the
