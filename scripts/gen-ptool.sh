@@ -84,7 +84,7 @@ esac
 # |--------|--------------|-------------------|-----------------|
 # | data   | ptool name   | ptool filename    | debos filename  |
 # |--------|--------------|-------------------|-----------------|
-# | ESP    | efi          | efi.bin           | disk-media.img1 |
+# | ESP    | (any)        | efi.bin           | disk-media.img1 |
 # | rootfs | rootfs       | rootfs.img        | disk-media.img2 |
 # | DTBs   | dtb_a, dtb_b,| dtb.bin           | dtb.bin         |
 # |        | dtb,         |                   |                 |
@@ -95,18 +95,30 @@ esac
 # Most layouts name their DTB partitions dtb_a/dtb_b; iq-x7181-evk/spinor
 # uses dtb/dtb_BACKUP since
 # https://github.com/qualcomm-linux/qcom-ptool/pull/122
+#
+# The ESP is not mapped by partition name: it goes to whichever partition
+# the layout fills with efi.bin, see below.
 partition_map="cdt=$(basename "${CDT_FILENAME}")"
 partition_map="${partition_map},dtb_a=${dtb}"
 partition_map="${partition_map},dtb_b=${dtb}"
 partition_map="${partition_map},dtb=${dtb}"
 partition_map="${partition_map},dtb_BACKUP=${dtb}"
-partition_map="${partition_map},efi=${esp}"
 partition_map="${partition_map},rootfs=${rootfs}"
 
 # qcom-ptool ships as the "qcom_ptool" Python package; run its scripts as
 # modules with the tree root on PYTHONPATH so intra-package imports resolve
 # without a pip install
 export PYTHONPATH="${QCOM_PTOOL}${PYTHONPATH:+:${PYTHONPATH}}"
+
+# map the ESP image to the partition the layout fills with efi.bin; that is
+# efi on most boards, but boards booting through abl2esp flash abl2esp to
+# efi, where UEFI loads ABL from, and the ESP to another partition (e.g.
+# boot on maili-mtp)
+map_esp() {
+    xmlstarlet ed -L \
+        -u '//partition[@filename="efi.bin"]/@filename' -v "${esp}" \
+        "$1"
+}
 
 # generate ptool-partitions.xml: use platforms/<board>.yaml via --platform
 # mode when it exists; otherwise fall
@@ -122,12 +134,15 @@ if [ -e "$PLATFORM_YAML" ]; then
         --platform "${PLATFORM_YAML}" \
         -C "${board_gen}" \
         -m "${partition_map}"
+    # gen_contents reads the generated partitions.xml, so map it in place
+    map_esp "${board_gen}/${BOARD}/${STORAGE_ID}/partitions.xml"
     cp "${board_gen}/${BOARD}/${STORAGE_ID}/partitions.xml" ptool-partitions.xml
 else
     python3 -m qcom_ptool.gen_partition \
         -i "${QCOM_PTOOL}/platforms/${PLATFORM}/partitions.conf" \
         -o ptool-partitions.xml \
         -m "${partition_map}"
+    map_esp ptool-partitions.xml
 fi
 
 # generate contents.xml: use platforms/<board>.yaml via --platform mode
