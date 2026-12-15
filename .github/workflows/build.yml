@@ -59,6 +59,14 @@ jobs:
             profile: default
             kernelpackages: 'linux-image-qcom-next,linux-headers-qcom-next'
           - suite: trixie
+            variant: gnome
+            profile: performance
+            kernelpackages: 'linux-image-qcom-next,linux-headers-qcom-next'
+          - suite: trixie
+            variant: gnome
+            profile: debug
+            kernelpackages: 'linux-image-qcom-next-debug,linux-headers-qcom-next-debug'
+          - suite: trixie
             variant: minimal
             profile: default
             kernelpackages: 'linux-image-qcom-next,linux-headers-qcom-next'
