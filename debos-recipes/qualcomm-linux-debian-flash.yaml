@@ -843,34 +843,34 @@ actions:
           echo "Skipping board ${board_name}: multidtb FIT dtb-multidtb-${board_soc_id}.bin not available"
       fi
 
-      # unpack boot binaries
-      mkdir -v "build/${board_name}_boot-binaries"
-      unzip "${ROOTDIR}/../${boot_binaries_filename}" \
-          -d build/${board_name}_boot-binaries/unpack
-      # strip top directories
-      mv "build/${board_name}_boot-binaries/unpack"/*/* \
-          "build/${board_name}_boot-binaries"
-      rmdir -v "build/${board_name}_boot-binaries/unpack"/* \
-          "build/${board_name}_boot-binaries/unpack"
-      # some silicon families ship part of their boot binaries, e.g. the
-      # CPUCP firmware, in a separate immutable archive; unpack it next to
-      # the others
-      if [ -n "${boot_binaries_immutable_filename}" ]; then
-          unzip "${ROOTDIR}/../${boot_binaries_immutable_filename}" \
-              -d build/${board_name}_boot-binaries/unpack
-          # keep the main archive's copy of files both ship, e.g. LICENSE
-          for f in "build/${board_name}_boot-binaries/unpack"/*/*; do
-              if [ -e "build/${board_name}_boot-binaries/${f##*/}" ]; then
-                  echo "skipping ${f##*/} from the immutable archive:" \
-                      "already in the main boot binaries"
-              else
-                  mv -v "$f" "build/${board_name}_boot-binaries"
-              fi
-          done
-          rm -rf "build/${board_name}_boot-binaries/unpack"
-      fi
-
       if [ "${skip_board}" = false ]; then
+          # unpack boot binaries
+          mkdir -v "build/${board_name}_boot-binaries"
+          unzip "${ROOTDIR}/../${boot_binaries_filename}" \
+              -d build/${board_name}_boot-binaries/unpack
+          # strip top directories
+          mv "build/${board_name}_boot-binaries/unpack"/*/* \
+              "build/${board_name}_boot-binaries"
+          rmdir -v "build/${board_name}_boot-binaries/unpack"/* \
+              "build/${board_name}_boot-binaries/unpack"
+          # some silicon families ship part of their boot binaries, e.g. the
+          # CPUCP firmware, in a separate immutable archive; unpack it next to
+          # the others
+          if [ -n "${boot_binaries_immutable_filename}" ]; then
+              unzip "${ROOTDIR}/../${boot_binaries_immutable_filename}" \
+                  -d build/${board_name}_boot-binaries/unpack
+              # keep the main archive's copy of files both ship, e.g. LICENSE
+              for f in "build/${board_name}_boot-binaries/unpack"/*/*; do
+                  if [ -e "build/${board_name}_boot-binaries/${f##*/}" ]; then
+                      echo "skipping ${f##*/} from the immutable archive:" \
+                          "already in the main boot binaries"
+                  else
+                      mv -v "$f" "build/${board_name}_boot-binaries"
+                  fi
+              done
+              rm -rf "build/${board_name}_boot-binaries/unpack"
+          fi
+
           if [ -n "$board_cdt_download_filename" ]; then
               # unpack board CDT; some CDTs ship as .tar.gz, others as .zip
               mkdir -vp "build/${board_name}_cdt"
