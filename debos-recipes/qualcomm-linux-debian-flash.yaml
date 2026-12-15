@@ -629,6 +629,20 @@ actions:
     )
     "dtb" "qcom/qrb2210-arduino-imola.dtb"
 )}}
+{{- $boards = append $boards (dict
+    "name" "maili-mtp"
+    "soc_id" "sm8950"
+    "ptool_platforms" (list "maili-mtp/ufs")
+    "boot_binaries_download" (dict
+        "description" "Maili boot binaries"
+        "url" "https://softwarecenter.qualcomm.com/nexus/generic/product/chip/tech-package/Maili_bootbinaries.1.0/maili_bootbinaries.1.0-test-device-public/00004/maili_bootbinaries_00004.zip"
+        "name" "maili-mtp_boot-binaries"
+        "filename" "maili-mtp_boot-binaries.zip"
+        "sha256sum" "75cf0c4e75c61ab6247620ffc8591ad9d48e1a8ebd9a56c49d94ca92ec3307a0"
+    )
+    "dtb" "qcom/maili-mtp.dtb"
+    "abl2esp_file" "abl2esp-v7.elf"
+)}}
 
 {{- /*
   All downloads are fetched into the same directory before any board is
