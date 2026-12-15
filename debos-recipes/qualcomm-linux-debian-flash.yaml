@@ -1013,7 +1013,13 @@ actions:
                   target_dir="${ARTIFACTDIR}/flash_${board}_${storage}"
                   [ -d "${target_dir}" ] || continue
                   cp --preserve=mode,timestamps -av "${spinor_dir}/." "${target_dir}/spinor/"
-                  efi_img=$("${RECIPEDIR}/../scripts/get-rawprogram-filename.py" efi "${target_dir}/rawprogram0.xml")
+                  # the ESP goes to the partition the layout fills with
+                  # efi.bin; contents.xml names it in fastboot_complete,
+                  # e.g. boot on boards flashing abl2esp to efi
+                  esp_label=$(xmlstarlet sel -t \
+                      -v "(//download_file[@storage_type='${storage}'][file_name='efi.bin']/@fastboot_complete)[1]" \
+                      "${contents_xml}" || true)
+                  efi_img=$("${RECIPEDIR}/../scripts/get-rawprogram-filename.py" "${esp_label:-efi}" "${target_dir}/rawprogram0.xml")
                   rootfs_img=$("${RECIPEDIR}/../scripts/get-rawprogram-filename.py" rootfs "${target_dir}/rawprogram0.xml")
                   # fix file_path (../->../../) then rename efi.bin/rootfs.img
                   copied_contents="${target_dir}/spinor/contents.xml"
