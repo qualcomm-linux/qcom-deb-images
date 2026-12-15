@@ -640,6 +640,25 @@ actions:
 {{- end }}
 {{- end }}
 
+{{- /*
+  Only keep the boards listed in target_boards, so that boot binaries and
+  CDTs are only downloaded for the boards being built. The collision check
+  above still covers every board.
+*/}}
+{{- if ne $target_boards "all" }}
+{{- $wanted := list }}
+{{- range $name := splitList "," $target_boards }}
+{{- $wanted = append $wanted (trim $name) }}
+{{- end }}
+{{- $selected := list }}
+{{- range $board := $boards }}
+{{- if has $board.name $wanted }}
+{{- $selected = append $selected $board }}
+{{- end }}
+{{- end }}
+{{- $boards = $selected }}
+{{- end }}
+
 {{- range $board := $boards }}
   - action: download
     description: Download of {{ $board.boot_binaries_download.description }}
@@ -696,7 +715,6 @@ actions:
       # mirror template variables in shell variables to keep the action body
       # in shell syntax
       buildid="{{$buildid}}"
-      target_boards="{{$target_boards}}"
 
       # path to unpacked qcom-ptool tarball
       QCOM_PTOOL="$(ls -d "${ROOTDIR}/../qcom-ptool.tar.gz.d/qcom-ptool-"*)"
@@ -708,25 +726,6 @@ actions:
           tar -tzf "${ARTIFACTDIR}/dtbs.tar.gz" --wildcards '*.dtb' \
               >>"$dtbs_file"
       fi
-
-      # optional list of board names to build
-      targets_file="build/targets.txt"
-      rm -f "${targets_file}"
-      case "$target_boards" in
-        all)
-          # no override; build all possible boards (default)
-          touch "${targets_file}"
-{{- range $board := $boards }}
-          echo "{{ $board.name }}" >>"${targets_file}"
-{{- end }}
-          ;;
-        *)
-          echo "$target_boards" |
-              tr ',' '\n' |
-              sed '/^$/d' |
-              sort -u >"${targets_file}"
-          ;;
-      esac
 
       # Derive the list of SoCs that use per-SoC multi-DTB FIT images.
       # Only boards with dtb_bin_type "multidtb" need one; building a FIT for
@@ -828,12 +827,7 @@ actions:
       ### soc id: ${board_soc_id}
       echo "Board ${board_name}: dtb_bin_type=${board_dtb_bin_type}"
 
-      # set skip_board if board isn't listed
       skip_board=false
-      if ! grep -Fxq "$board_name" "${targets_file}"; then
-          skip_board=true
-          echo "Skipping board ${board_name}: not in target list"
-      fi
 
       # set skip_board if board dtb isn't present
       if ! grep -Fxq "$board_dtb" "${dtbs_file}"; then
