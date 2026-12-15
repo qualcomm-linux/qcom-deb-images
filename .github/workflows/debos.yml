@@ -170,8 +170,9 @@ jobs:
     runs-on: ${{ fromJSON(inputs.runs_on) }}
     container:
       image: public.ecr.aws/debian/debian:${{ inputs.suite }}
-      volumes:
-        - /efsx/qli/qcom-deb-images:/efs
+      # TODO: this may not be available in other runners ? Also, see the U-Boot binary below...
+      #volumes:
+      #  - /efsx/qli/qcom-deb-images:/efs
       options: --privileged
     steps:
       # make sure we have latest packages first, to get latest fixes and to
@@ -193,8 +194,9 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Copy U-Boot for RB1 from EFS
-        run: cp -av "/efs/u-boot-rb1-latest/rb1-boot.img" .
+      # TODO: efs may not be available in downstream callers?
+      #- name: Copy U-Boot for RB1 from EFS
+      #  run: cp -av "/efs/u-boot-rb1-latest/rb1-boot.img" .
 
       # mtools is needed for the flash recipe
       # file, device-tree-compiler and u-boot-tools are needed by qcom-dtb-metadata
@@ -379,7 +381,7 @@ jobs:
           # (median 35) on the qcom-u2404 arm64 runners, over 68 builds
           # in the "Build" and "Build on push to branch" runs on main
           # from 2026-12-09 to 2026-12-15
-          make flash EXTRA_DEBOS_OPTS="-t u_boot_rb1:rb1-boot.img -t buildid:${BUILD_ID} --print-recipe ${DEBOS_EXTRA_ARGS}"
+          make flash EXTRA_DEBOS_OPTS="-t buildid:${BUILD_ID} --print-recipe ${DEBOS_EXTRA_ARGS}"
 
       # only generate the SBOM for the UFS image; the SD card image only
       # differs in sector size, so its contents are the same
