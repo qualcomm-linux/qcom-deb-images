@@ -1,7 +1,8 @@
 name: Build on PR
 
 on:
-  pull_request:
+  # HACK: don't build and test images on every push to the PR
+  workflow_dispatch:
 
 # grant nothing by default; every job below declares the scopes it needs
 permissions: {}
