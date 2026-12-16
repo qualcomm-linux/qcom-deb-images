@@ -38,18 +38,18 @@ ifeq ($(USE_CONTAINER),yes)
 	KVM_DEVICE := $(if $(wildcard /dev/kvm),--device /dev/kvm --group-add $(shell stat -c %g /dev/kvm))
 	# Working directory as seen from inside the container
 	DEBOS_WORKDIR := /recipes
-	DEBOS_CMD := docker run --rm --interactive --tty \
+	DEBOS_RUN := docker run --rm --interactive --tty \
 		$(KVM_DEVICE) \
 		--user $(shell id -u) --workdir $(DEBOS_WORKDIR) \
 		--mount "type=bind,source=$(CURDIR),destination=$(DEBOS_WORKDIR)" \
 		--security-opt label=disable \
-		$(CONTAINER_IMAGE) \
-		$(DEBOS_OPTS)
+		$(CONTAINER_IMAGE)
 else
 	# Working directory for native debos
 	DEBOS_WORKDIR := $(CURDIR)
-	DEBOS_CMD := debos $(DEBOS_OPTS)
+	DEBOS_RUN := debos
 endif
+DEBOS_CMD := $(DEBOS_RUN) $(DEBOS_OPTS)
 
 # Use http_proxy from the environment, or apt's http_proxy if set, to speed up
 # builds.
@@ -77,8 +77,13 @@ $(DISK_SDCARD_IMAGES): debos-recipes/qualcomm-linux-debian-image.yaml rootfs.tar
 	$(DEBOS_CMD) -t imagetype:sdcard $<
 
 .PHONY: flash
+# The flash recipe only downloads and unpacks files and runs host tools with
+# chroot: false, so it doesn't need fakemachine's isolation; running it in
+# fakemachine is very slow as all file access goes through 9p. Run it on the
+# host (or directly in the container) instead; this means DEBOS_OPTS and
+# FAKEMACHINE_OPTS don't apply, but EXTRA_DEBOS_OPTS does.
 flash: debos-recipes/qualcomm-linux-debian-flash.yaml dtbs.tar.gz
-	$(DEBOS_CMD) $<
+	$(DEBOS_RUN) --disable-fakemachine $(EXTRA_DEBOS_OPTS) $<
 
 # PYTEST_OPTS can be used to pass extra options to pytest, e.g.:
 #     make PYTEST_OPTS=--verbose test
