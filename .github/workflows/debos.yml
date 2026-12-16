@@ -26,8 +26,15 @@ on:
         description: >
           Name of an artifact of the calling workflow run holding kernel .deb
           packages to install (e.g. built by the calling workflow); the
-          linux-image-* and linux-headers-* packages it holds are installed
-          and kernelpackages is ignored. Empty to use kernelpackages.
+          packages kernel_artifact_packages names are installed and
+          kernelpackages is ignored. Empty to use kernelpackages.
+        type: string
+        default: ''
+      kernel_artifact_packages:
+        description: >
+          Comma-separated list of the packages of kernel_artifact to install
+          (e.g. linux-image-<release>,linux-headers-<release>). Empty to
+          install the linux-image-* and linux-headers-* packages it holds.
         type: string
         default: ''
       debos_extra_args:
@@ -82,6 +89,7 @@ env:
   BUILD_ID: ${{ github.run_id }}-${{ github.run_attempt }}
   KERNEL_PACKAGES: ${{ inputs.kernelpackages }}
   KERNEL_ARTIFACT: ${{ inputs.kernel_artifact }}
+  KERNEL_ARTIFACT_PACKAGES: ${{ inputs.kernel_artifact_packages }}
   OVERLAYS: ${{ inputs.overlays }}
   DEBOS_EXTRA_ARGS: >-
     -t suite:${{ inputs.suite }}
@@ -230,6 +238,12 @@ jobs:
           # official Debian kernels, installed from APT)
           if [ -d local-apt-repo/kernel ]; then
               kernel_packages="$(find local-apt-repo/kernel -type f \( -name 'linux-image-*' -o -name 'linux-headers-*' \) -not -name '*dbg*'|xargs -n1 basename|cut -f1 -d_|sort|paste -sd,)"
+          fi
+          # or install the packages of the artifact the caller names, so that
+          # it can leave out those it doesn't want, such as meta packages
+          # that a repository also has under the same name and version
+          if [ -n "$KERNEL_ARTIFACT_PACKAGES" ]; then
+              kernel_packages="$KERNEL_ARTIFACT_PACKAGES"
           fi
 
           # Use a disk-backed scratch area, as the Makefile does, to avoid
