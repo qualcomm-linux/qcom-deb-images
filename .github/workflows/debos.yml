@@ -210,15 +210,48 @@ jobs:
               --print-recipe \
               debos-recipes/qualcomm-linux-debian-rootfs.yaml
 
-      - name: Build UFS image with debos
+      - name: Build UFS and SD card images with debos
         run: |
           set -ux
-          make disk-ufs.img EXTRA_DEBOS_OPTS="--print-recipe ${DEBOS_EXTRA_ARGS}"
-
-      - name: Build SD card image with debos
-        run: |
-          set -ux
-          make disk-sdcard.img EXTRA_DEBOS_OPTS="--print-recipe ${DEBOS_EXTRA_ARGS}"
+          # both images only depend on rootfs.tar, so build them in
+          # parallel, one make per image; their interleaved output is
+          # hard to read, so write each build's output to a file, then
+          # print the logs one after the other once both builds ended,
+          # followed by the result of each build. the logs are thus not
+          # streamed live; also print them if the job is cancelled or
+          # times out, so they aren't lost then
+          logdir="$(mktemp -d)"
+          print_logs() {
+              for image in ufs sdcard; do
+                  echo "==== Log of the ${image} image build ===="
+                  cat "${logdir}/${image}.log"
+              done
+          }
+          trap 'print_logs; exit 1' INT TERM
+          build_image() {
+              make "disk-$1.img" \
+                  EXTRA_DEBOS_OPTS="--print-recipe ${DEBOS_EXTRA_ARGS}" \
+                  >"${logdir}/$1.log" 2>&1
+          }
+          build_image ufs &
+          ufs_pid=$!
+          build_image sdcard &
+          sdcard_pid=$!
+          ufs_result=passed
+          sdcard_result=passed
+          wait "$ufs_pid" || ufs_result=failed
+          wait "$sdcard_pid" || sdcard_result=failed
+          trap - INT TERM
+          print_logs
+          echo "==== Results ===="
+          echo "ufs image: ${ufs_result}"
+          echo "sdcard image: ${sdcard_result}"
+          # also annotate the run with the failed builds
+          [ "$ufs_result" = passed ] ||
+              echo "::error::Building the ufs image failed"
+          [ "$sdcard_result" = passed ] ||
+              echo "::error::Building the sdcard image failed"
+          [ "$ufs_result" = passed ] && [ "$sdcard_result" = passed ]
 
       - name: Build flashable files with debos
         run: |
