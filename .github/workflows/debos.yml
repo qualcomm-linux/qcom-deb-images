@@ -55,6 +55,13 @@ on:
         description: Skip QEMU tests
         type: boolean
         default: false
+      extract_dbg_vmlinux:
+        description: >
+          Extract the unstripped vmlinux of the installed kernel from its -dbg
+          package, downloaded from APT, and publish it; skipped with a warning
+          when APT has no -dbg package of that kernel version.
+        type: boolean
+        default: true
       profile:
         description: >
           Name of the image profile to build (e.g. performance, debug); it is
@@ -228,6 +235,8 @@ jobs:
           echo "FAKEMACHINE_OPTS=--fakemachine-backend kvm --cpus $(nproc) --memory 16GiB" >>"$GITHUB_ENV"
 
       - name: Build rootfs with debos
+        env:
+          EXTRACT_DBG_VMLINUX: ${{ inputs.extract_dbg_vmlinux }}
         run: |
           set -ux
           kernel_packages="$KERNEL_PACKAGES"
@@ -253,7 +262,7 @@ jobs:
               --scratchsize 12GiB \
               -t aptlocalrepo:${PWD}/local-apt-repo \
               -t "buildid:${BUILD_ID}" \
-              -t extract_dbg_vmlinux:true \
+              -t extract_dbg_vmlinux:"$EXTRACT_DBG_VMLINUX" \
               -t kernelpackages:"$kernel_packages" \
               -t "overlays:$OVERLAYS" \
               ${DEBOS_EXTRA_ARGS} \
