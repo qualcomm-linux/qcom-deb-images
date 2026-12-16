@@ -737,6 +737,11 @@ actions:
       cd "${ROOTDIR}"
       mkdir -v build
 
+      # with --disable-fakemachine the action inherits the caller's PATH,
+      # which for a regular user on Debian lacks the sbin directories that
+      # hold mkfs.vfat; fakemachine and the CI container always have them
+      export PATH="${PATH}:/usr/sbin:/sbin"
+
       # mirror template variables in shell variables to keep the action body
       # in shell syntax
       buildid="{{$buildid}}"
