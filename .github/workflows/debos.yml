@@ -90,9 +90,11 @@ jobs:
       contents: read # actions/checkout
     outputs:
       url: ${{ steps.upload_artifacts_s3.outputs.url }}
-    runs-on: [self-hosted, qcom-u2404, arm64]
+    # arm64-metal runners are AWS a1.metal instances (16 vCPUs; 32GiB Memory);
+    # a standalone runner is created for each job
+    runs-on: [self-hosted, qcom-u2404, arm64-metal]
     container:
-      image: public.ecr.aws/debian/debian:trixie
+      image: public.ecr.aws/debian/debian:${{ inputs.suite }}
       volumes:
         - /efsx/qli/qcom-deb-images:/efs
       options: --privileged
@@ -119,7 +121,7 @@ jobs:
       # python3-apt and python3-debian are needed by
       #   scripts/compliance/syft-apt-origins.py
       - name: Install debos and dependencies of the recipes and local tests
-        run: apt -y install debian-archive-keyring debos file make mmdebstrap mtools python3-pexpect python3-pytest qemu-efi-aarch64 qemu-system-arm xmlstarlet python3-defusedxml python3-yaml python3-jsonschema device-tree-compiler u-boot-tools pigz e2fsprogs python3-apt python3-debian
+        run: apt -y install debian-archive-keyring debos file make mmdebstrap mtools python3-pexpect python3-pytest qemu-efi-aarch64 qemu-system-arm xmlstarlet python3-defusedxml python3-yaml python3-jsonschema device-tree-compiler u-boot-tools pigz e2fsprogs python3-apt python3-debian systemd-resolved
 
       # Use the "download-syft" sub-action to install Syft and keep it
       # updated via Dependabot.
@@ -164,6 +166,17 @@ jobs:
               apt-ftparchive release . >Release
           )
 
+      - name: Set the fakemachine options
+        run: |
+          # Explicitly select the KVM fakemachine backend so that the job
+          # fails if /dev/kvm is unavailable, rather than silently falling
+          # back to another backend or running without a fakemachine.
+          # Make all available CPUs accessible to the fakemachine.
+          # Give the machine 16GiB of memory so the DKMS modules of the
+          # multimedia variant build with several parallel jobs.
+          # The Makefile reads FAKEMACHINE_OPTS from the environment.
+          echo "FAKEMACHINE_OPTS=--fakemachine-backend kvm --cpus $(nproc) --memory 16GiB" >>"$GITHUB_ENV"
+
       - name: Build rootfs with debos
         run: |
           set -ux
@@ -183,12 +196,10 @@ jobs:
               ;;
           esac
 
-          # on runners with /dev/kvm, debos picks the kvm backend, whose
-          # defaults keep the scratch area in memory; installing the
-          # rootfs then gets the fakemachine killed, so use the same
-          # resources as the Makefile
+          # Use a disk-backed scratch area, as the Makefile does, to avoid
+          # exhausting memory.
           debos \
-              --memory 1GiB \
+              ${FAKEMACHINE_OPTS} \
               --scratchsize 12GiB \
               -t aptlocalrepo:${PWD}/local-apt-repo \
               -t "buildid:${BUILD_ID}" \
@@ -202,24 +213,17 @@ jobs:
       - name: Build UFS image with debos
         run: |
           set -ux
-          # debos tries KVM and UML as backends, and falls back to
-          # building directly on the host, but that requires loop
-          # devices; use qemu backend explicitly even if it's slower;
-          # qemu backend also requires to set scratchsize, otherwise the
-          # whole build is done from memory and the out of memory killer
-          # gets triggered
-          make disk-ufs.img FAKEMACHINE_OPTS="-b qemu" EXTRA_DEBOS_OPTS="--print-recipe ${DEBOS_EXTRA_ARGS}"
+          make disk-ufs.img EXTRA_DEBOS_OPTS="--print-recipe ${DEBOS_EXTRA_ARGS}"
 
       - name: Build SD card image with debos
         run: |
           set -ux
-          # use qemu backend explicitly; see the UFS image step above
-          make disk-sdcard.img FAKEMACHINE_OPTS="-b qemu" EXTRA_DEBOS_OPTS="--print-recipe ${DEBOS_EXTRA_ARGS}"
+          make disk-sdcard.img EXTRA_DEBOS_OPTS="--print-recipe ${DEBOS_EXTRA_ARGS}"
 
       - name: Build flashable files with debos
         run: |
           set -ux
-          make flash FAKEMACHINE_OPTS="-b qemu" EXTRA_DEBOS_OPTS="-t u_boot_rb1:rb1-boot.img -t buildid:${BUILD_ID} --print-recipe ${DEBOS_EXTRA_ARGS}"
+          make flash EXTRA_DEBOS_OPTS="-t u_boot_rb1:rb1-boot.img -t buildid:${BUILD_ID} --print-recipe ${DEBOS_EXTRA_ARGS}"
 
       # only generate the SBOM for the UFS image; the SD card image only
       # differs in sector size, so its contents are the same

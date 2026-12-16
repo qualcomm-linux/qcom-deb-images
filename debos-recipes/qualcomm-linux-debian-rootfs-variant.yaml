@@ -225,20 +225,6 @@ actions:
       - gcc
       - dkms
 
-  # CI does not use fakemachine. Limit DKMS build parallelism when
-  # running under fakemachine, where the default 1GB memory can be exhausted
-  # by multiple compiler jobs running in parallel.
-  # $IN_FAKE_MACHINE is only set when not running in chroot.
-  - action: run
-    description: Configure DKMS for low-memory fakemachine builds
-    chroot: false
-    command: |
-      set -eux
-      if [ "${IN_FAKE_MACHINE:-}" = "yes" ]; then
-        mkdir -p "${ROOTDIR}/etc/dkms/framework.conf.d"
-        echo "parallel_jobs=1" > "${ROOTDIR}/etc/dkms/framework.conf.d/fakemachine.conf"
-      fi
-
   - action: apt
     description: Install accelerated multimedia stack
     recommends: false
@@ -289,13 +275,6 @@ actions:
       # AudioReach diagnostics and testing
       - audioreach-graphmgr-utils
       - tinyalsa
-
-  - action: run
-    description: Remove temporary DKMS configuration
-    chroot: true
-    command: |
-      set -eux
-      rm -rf /etc/dkms/framework.conf.d/fakemachine.conf
 {{- end }}
 
 # Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
