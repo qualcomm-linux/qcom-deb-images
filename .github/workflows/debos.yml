@@ -223,6 +223,11 @@ jobs:
       - name: Build flashable files with debos
         run: |
           set -ux
+          # the flash recipe runs without fakemachine; see the Makefile
+          # with fakemachine (qemu backend), this step took 32-39 minutes
+          # (median 35) on the qcom-u2404 arm64 runners, over 68 builds
+          # in the "Build" and "Build on push to branch" runs on main
+          # from 2026-12-09 to 2026-12-15
           make flash EXTRA_DEBOS_OPTS="-t u_boot_rb1:rb1-boot.img -t buildid:${BUILD_ID} --print-recipe ${DEBOS_EXTRA_ARGS}"
 
       # only generate the SBOM for the UFS image; the SD card image only
