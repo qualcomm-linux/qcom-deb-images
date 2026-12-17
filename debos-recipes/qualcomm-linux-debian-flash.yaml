@@ -936,6 +936,7 @@ actions:
                   -or -name 'prog_*' \
                   -or -name 'boot.img' \
                   -or -name '*.bin' \
+                  -or -name '*.img' \
                   -or -name '*.elf' \
                   -or -name '*.melf' \
                   -or -name '*.fv' \
