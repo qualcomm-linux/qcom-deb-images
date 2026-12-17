@@ -472,6 +472,27 @@ actions:
     "cdt_filename" "cdt_vision_kit.bin"
     "dtb" "qcom/qcs6490-rb3gen2.dtb"
 )}}
+{{- $boards = append $boards (dict
+    "name" "qcs6490-thundercomm-rubikpi3"
+    "soc_id" "qcs6490"
+    "ptool_platforms" (list "qcs6490-thundercomm-rubikpi3/ufs")
+    "boot_binaries_download" (dict
+        "description" "RubikPi3 boot binaries"
+        "url" "https://github.com/rubikpi-ai/boot-assets/archive/refs/tags/r1.0_00114.0.zip"
+        "name" "rubikpi3_boot-binaries"
+        "filename" "rubikpi3_boot-binaries.zip"
+        "sha256sum" "47e04836338966a8cd4db6d4a68abe27718f6d236c8627c657e61d6f4c0b7d40"
+    )
+    "cdt_download" (dict
+        "description" "RubikPi3 CDT"
+        "url" "https://thundercomm.s3.dualstack.ap-northeast-1.amazonaws.com/uploads/web/rubik-pi-3/tools/RUBIKPI_CDT.zip"
+        "name" "qcs6490-thundercomm-rubikpi3_cdt"
+        "filename" "qcs6490-thundercomm-rubikpi3_cdt.zip"
+        "sha256sum" "bdbffe3a9638369fa3c46541877cad9ea42db19f22a3df48aaa4eb91e0f12bc4"
+    )
+    "cdt_filename" "RUBIKPI_CDT/RubikPi3_CDT.bin"
+    "dtb" "qcom/qcs6490-thundercomm-rubikpi3.dtb"
+)}}
 {{- end }}
 {{- if eq $build_qcs8300 "true" }}
 {{- $boards = append $boards (dict
@@ -848,11 +869,10 @@ actions:
           mkdir -v "build/${board_name}_boot-binaries"
           unzip "${ROOTDIR}/../${boot_binaries_filename}" \
               -d build/${board_name}_boot-binaries/unpack
-          # strip top directories
+          # strip top directories; only move visible files, ignore hidden
           mv "build/${board_name}_boot-binaries/unpack"/*/* \
               "build/${board_name}_boot-binaries"
-          rmdir -v "build/${board_name}_boot-binaries/unpack"/* \
-              "build/${board_name}_boot-binaries/unpack"
+          rm -v -r "build/${board_name}_boot-binaries/unpack"
           # some silicon families ship part of their boot binaries, e.g. the
           # CPUCP firmware, in a separate immutable archive; unpack it next to
           # the others
@@ -937,6 +957,7 @@ actions:
                   -or -name 'prog_*' \
                   -or -name 'boot.img' \
                   -or -name '*.bin' \
+                  -or -name '*.img' \
                   -or -name '*.elf' \
                   -or -name '*.melf' \
                   -or -name '*.fv' \
