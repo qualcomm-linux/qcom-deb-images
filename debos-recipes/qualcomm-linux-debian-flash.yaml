@@ -861,11 +861,20 @@ actions:
       fi
 
       # set skip_board if this is a multidtb board but its per-SoC FIT wasn't
-      # produced above
-      if [ "${board_dtb_bin_type}" = multidtb ] &&
-         [ ! -f "${ARTIFACTDIR}/dtb-multidtb-${board_soc_id}.bin" ]; then
+      # produced above, or has no configuration based on the board's DTB
+      fit_bin="${ARTIFACTDIR}/dtb-multidtb-${board_soc_id}.bin"
+      if [ "${board_dtb_bin_type}" = multidtb ] && [ ! -f "${fit_bin}" ]; then
           skip_board=true
           echo "Skipping board ${board_name}: multidtb FIT dtb-multidtb-${board_soc_id}.bin not available"
+      elif [ "${board_dtb_bin_type}" = multidtb ]; then
+          mcopy -n -i "${fit_bin}" ::qclinux_fit.img build/fit-check.img
+          if ! dumpimage -l build/fit-check.img |
+               awk -v fdt="fdt-${board_dtb##*/}" \
+                   '$1 == "FDT:" && $2 == fdt { found = 1 } END { exit !found }'; then
+              skip_board=true
+              echo "Skipping board ${board_name}: no configuration for ${board_dtb} in dtb-multidtb-${board_soc_id}.bin"
+          fi
+          rm -f build/fit-check.img
       fi
 
       if [ "${skip_board}" = false ]; then
