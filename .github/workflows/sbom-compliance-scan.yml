@@ -85,7 +85,7 @@ jobs:
       - name: Install dependencies
         run: |
           set -ux
-          apt -y install --update --no-install-recommends \
+          apt-get -y install --update --no-install-recommends \
               binutils \
               ca-certificates \
               curl \
