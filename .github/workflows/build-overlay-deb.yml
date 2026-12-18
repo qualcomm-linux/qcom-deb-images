@@ -28,8 +28,8 @@ jobs:
       - name: Update OS packages
         run: |
           set -ux
-          DEBIAN_FRONTEND=noninteractive apt -y upgrade --update
-          DEBIAN_FRONTEND=noninteractive apt -y full-upgrade
+          DEBIAN_FRONTEND=noninteractive apt-get -y upgrade --update
+          DEBIAN_FRONTEND=noninteractive apt-get -y full-upgrade
 
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -40,8 +40,13 @@ jobs:
         run: |
           set -ux
           DEBIAN_FRONTEND=noninteractive \
-              apt -y install --no-install-recommends \
-                  sudo sbuild gnupg debootstrap debian-archive-keyring schroot
+              apt-get -y install --no-install-recommends \
+                  debian-archive-keyring \
+                  debootstrap \
+                  gnupg \
+                  sbuild \
+                  schroot \
+                  sudo
 
       - name: Set up sbuild user
         run: |
@@ -57,7 +62,9 @@ jobs:
           set -ux
           # to read yaml config
           DEBIAN_FRONTEND=noninteractive \
-              apt -y install --no-install-recommends python3 python3-yaml
+              apt-get -y install --no-install-recommends \
+                  python3 \
+                  python3-yaml
           # read suite from yaml
           suite="$(python3 -c "import os, yaml; print(yaml.safe_load(open(os.environ['CONFIG']))['suite'])")"
           # defaults args
@@ -82,11 +89,11 @@ jobs:
           set -ux
           # install dependencies
           DEBIAN_FRONTEND=noninteractive \
-              apt -y install --no-install-recommends \
+              apt-get -y install --no-install-recommends \
                   build-essential \
+                  debhelper \
                   debian-keyring \
                   devscripts \
-                  debhelper \
                   git \
                   patch \
                   python3 \
