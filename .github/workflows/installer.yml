@@ -58,7 +58,9 @@ jobs:
       - name: Install publishing tools
         run: |
           set -ux
-          apt-get -y install bmaptool pigz
+          apt-get -y install --no-install-recommends \
+              bmaptool \
+              pigz
 
       - name: Download kernel package
         run: |

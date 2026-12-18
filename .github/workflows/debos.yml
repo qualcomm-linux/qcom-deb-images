@@ -104,8 +104,8 @@ jobs:
       - name: Update OS packages
         run: |
           set -ux
-          apt -y upgrade --update
-          apt -y full-upgrade
+          apt-get -y upgrade --update
+          apt-get -y full-upgrade
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -120,8 +120,33 @@ jobs:
       # e2fsprogs (debugfs) is needed to extract the root filesystem for the SBOM
       # python3-apt and python3-debian are needed by
       #   scripts/compliance/syft-apt-origins.py
+      # Recommends are installed on purpose: debos relies on many of its
+      # Recommends, such as the fakemachine kernel and the partitioning,
+      # filesystem and compression tools used by the recipes
       - name: Install debos and dependencies of the recipes and local tests
-        run: apt -y install debian-archive-keyring debos file make mmdebstrap mtools python3-pexpect python3-pytest qemu-efi-aarch64 qemu-system-arm xmlstarlet python3-defusedxml python3-yaml python3-jsonschema device-tree-compiler u-boot-tools pigz e2fsprogs python3-apt python3-debian systemd-resolved
+        run: |
+          apt-get -y install \
+              debian-archive-keyring \
+              debos \
+              device-tree-compiler \
+              e2fsprogs \
+              file \
+              make \
+              mmdebstrap \
+              mtools \
+              pigz \
+              python3-apt \
+              python3-debian \
+              python3-defusedxml \
+              python3-jsonschema \
+              python3-pexpect \
+              python3-pytest \
+              python3-yaml \
+              qemu-efi-aarch64 \
+              qemu-system-arm \
+              systemd-resolved \
+              u-boot-tools \
+              xmlstarlet
 
       # Use the "download-syft" sub-action to install Syft and keep it
       # updated via Dependabot.
@@ -134,7 +159,7 @@ jobs:
           set -ux -o pipefail
 
           # needed for apt-ftparchive
-          apt -y install --no-install-recommends apt-utils
+          apt-get -y install --no-install-recommends apt-utils
           mkdir -v local-apt-repo
 
           # optionally, copy kernel debs from EFS

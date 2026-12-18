@@ -24,7 +24,10 @@ jobs:
       contents: read # actions/checkout
     steps:
       - name: Install flake8
-        run: sudo apt -y install --update file flake8
+        run: |
+          sudo apt-get -y install --update --no-install-recommends \
+              file \
+              flake8
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -43,7 +46,15 @@ jobs:
       contents: read # actions/checkout
     steps:
       - name: Install Pylint and dependencies
-        run: sudo apt -y install --update file pylint python3-apt python3-debian python3-defusedxml python3-distro-info python3-yaml
+        run: |
+          sudo apt-get -y install --update --no-install-recommends \
+              file \
+              pylint \
+              python3-apt \
+              python3-debian \
+              python3-defusedxml \
+              python3-distro-info \
+              python3-yaml
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -62,7 +73,10 @@ jobs:
       contents: read # actions/checkout
     steps:
       - name: Install ShellCheck
-        run: sudo apt -y install --update shellcheck file
+        run: |
+          sudo apt-get -y install --update --no-install-recommends \
+              file \
+              shellcheck
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

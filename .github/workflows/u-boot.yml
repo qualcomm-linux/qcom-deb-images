@@ -49,15 +49,30 @@ jobs:
       - name: Update OS packages
         run: |
           set -ux
-          apt -y upgrade --update
-          apt -y full-upgrade
+          apt-get -y upgrade --update
+          apt-get -y full-upgrade
 
       - name: Build U-Boot Android boot image for RB1
         run: |
             set -ux
-            # install build-dependencies
-            apt -y install git crossbuild-essential-arm64 make bison flex bc \
-                libssl-dev gnutls-dev xxd coreutils gzip mkbootimg fwupd
+            # install build-dependencies; ca-certificates is needed to clone
+            # U-Boot over HTTPS and gcc to build U-Boot's host tools
+            apt-get -y install --no-install-recommends \
+                bc \
+                bison \
+                ca-certificates \
+                coreutils \
+                crossbuild-essential-arm64 \
+                flex \
+                fwupd \
+                gcc \
+                git \
+                gnutls-dev \
+                gzip \
+                libssl-dev \
+                make \
+                mkbootimg \
+                xxd
             scripts/build-u-boot-rb1.sh
 
       - name: Stage artifacts for upload
