@@ -41,7 +41,13 @@ jobs:
       #   scripts/compliance/grype-db-add-advisories.py and
       #   scripts/compliance/kernel-cves.py
       - name: Install pytest and dependencies
-        run: apt-get -y install --update --no-install-recommends make python3-apt python3-debian python3-distro-info python3-pytest
+        run: |
+          apt-get -y install --update --no-install-recommends \
+              make \
+              python3-apt \
+              python3-debian \
+              python3-distro-info \
+              python3-pytest
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
