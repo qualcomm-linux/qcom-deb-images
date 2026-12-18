@@ -104,6 +104,14 @@ on:
           qcom-deb-images runners.
         type: string
         default: '["self-hosted", "qcom-u2404", "arm64-metal"]'
+      use_kvm:
+        description: >
+          Build in fakemachine with the KVM backend, which requires /dev/kvm
+          on the runner. Set to false for runners without KVM support: the
+          rootfs is then built without fakemachine, directly in the
+          container, and the disk images with the much slower qemu backend.
+        type: boolean
+        default: true
       qcom_deb_images_ref:
         description: >
           Branch, tag or SHA of qcom-deb-images to build the images from. When
@@ -259,15 +267,31 @@ jobs:
           )
 
       - name: Set the fakemachine options
+        env:
+          USE_KVM: ${{ inputs.use_kvm }}
         run: |
-          # Explicitly select the KVM fakemachine backend so that the job
-          # fails if /dev/kvm is unavailable, rather than silently falling
-          # back to another backend or running without a fakemachine.
-          # Make all available CPUs accessible to the fakemachine.
-          # Give the machine 16GiB of memory so the DKMS modules of the
-          # multimedia variant build with several parallel jobs.
+          set -ux
+          if [ "$USE_KVM" = true ]; then
+              # Explicitly select the KVM fakemachine backend so that the job
+              # fails if /dev/kvm is unavailable, rather than silently falling
+              # back to another backend or running without a fakemachine.
+              # Make all available CPUs accessible to the fakemachine.
+              # Give the machine 16GiB of memory so the DKMS modules of the
+              # multimedia variant build with several parallel jobs.
+              fakemachine_opts="--fakemachine-backend kvm --cpus $(nproc) --memory 16GiB"
+              rootfs_fakemachine_opts="$fakemachine_opts"
+          else
+              # Without KVM, fakemachine can only emulate the machine with
+              # the qemu backend, which is too slow to build the rootfs;
+              # build it directly in the privileged container instead. The
+              # disk images still need fakemachine, as the container lacks
+              # the loop partition device nodes, so use the qemu backend.
+              fakemachine_opts="--fakemachine-backend qemu"
+              rootfs_fakemachine_opts="--disable-fakemachine"
+          fi
           # The Makefile reads FAKEMACHINE_OPTS from the environment.
-          echo "FAKEMACHINE_OPTS=--fakemachine-backend kvm --cpus $(nproc) --memory 16GiB" >>"$GITHUB_ENV"
+          echo "FAKEMACHINE_OPTS=${fakemachine_opts}" >>"$GITHUB_ENV"
+          echo "ROOTFS_FAKEMACHINE_OPTS=${rootfs_fakemachine_opts}" >>"$GITHUB_ENV"
 
       - name: Build rootfs with debos
         env:
@@ -291,9 +315,9 @@ jobs:
           fi
 
           # Use a disk-backed scratch area, as the Makefile does, to avoid
-          # exhausting memory.
+          # exhausting memory; debos ignores it without fakemachine.
           debos \
-              ${FAKEMACHINE_OPTS} \
+              ${ROOTFS_FAKEMACHINE_OPTS} \
               --scratchsize 12GiB \
               -t aptlocalrepo:${PWD}/local-apt-repo \
               -t "buildid:${BUILD_ID}" \
