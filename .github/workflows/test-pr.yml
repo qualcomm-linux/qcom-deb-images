@@ -176,7 +176,7 @@ jobs:
           cat pr-comment.txt
 
       - name: Comment on PR
-        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
+        uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe # v4.0.2
         with:
           # post as the Test Reporting App, like the check from
           # publish-results.yml, rather than as github-actions
