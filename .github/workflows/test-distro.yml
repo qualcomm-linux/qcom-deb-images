@@ -359,7 +359,7 @@ jobs:
 
       - name: Generate summary
         id: generate-summary
-        uses: qualcomm/qcom-reusable-workflows/.github/actions/test-job-summary@420e79d46d2eda17892a1fe882f22cc935d337e2 # v2.0.18
+        uses: qualcomm/qcom-reusable-workflows/.github/actions/test-job-summary@508ba7dbbf056d52c1fcb835b786cf60f84fcc92 # v2.0.19
         with:
           # the job detail artifacts are attached to this run, not to the build
           build_id: ${{ github.run_id }}
